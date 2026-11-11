@@ -23,6 +23,7 @@ const { createTray } = require("./tray.js");
 const { registerIpc } = require("./ipc.js");
 
 const SMOKE = process.argv.includes("--smoke");
+const PROBE = process.argv.includes("--probe");
 
 // ---------- contexte partagé ----------
 
@@ -166,13 +167,17 @@ async function updateBadge() {
 // ---------- conso réelle du compte ----------
 
 async function refreshBudgetAndBadge() {
-  // Cookie de session lu dans le cookie jar de l'app (fenêtre de connexion
-  // intégrée) — jamais stocké dans notre store JSON. Non connecté = on
-  // saute les appels compte sans erreur affichée (le panneau propose le
-  // bouton « Se connecter »).
-  const cookie = await auth.getCookieHeader().catch(() => "");
-  if (cookie) {
-    await budget.refreshAccount({ store: ctx.store, cookie });
+  // Cookies lus dans le cookie jar de l'app (fenêtre de connexion intégrée)
+  // — jamais stockés dans notre store JSON. Le header est construit par URL
+  // cible (les cookies host-only de console.mistral.ai ne partent qu'à
+  // console, etc.). Non connecté = on saute les appels compte sans erreur
+  // affichée (le panneau propose le bouton « Se connecter »).
+  const connected = await auth.isConnected().catch(() => false);
+  if (connected) {
+    await budget.refreshAccount({
+      store: ctx.store,
+      cookieFor: (url) => auth.getCookieHeader(url),
+    });
   } else {
     await ctx.store.set({
       consoleCreditsError: null,
@@ -281,6 +286,10 @@ app.whenReady().then(async () => {
     refreshBudgetAndBadge().catch((e) => console.error("[systral] refresh périodique:", e));
   }, 30 * 60 * 1000);
 
+  if (PROBE) {
+    await runProbe();
+    return;
+  }
   if (SMOKE) {
     await runSmoke();
     return;
@@ -366,9 +375,65 @@ async function runSmoke() {
   app.exit(pass ? 0 : 1);
 }
 
-// single instance : une seule app systray à la fois (pas en mode --smoke :
-// le self-check doit pouvoir tourner même si l'app est déjà lancée)
-if (!SMOKE) {
+// ---------- probe (electron . --probe) ----------
+// Diagnostic : lit le cookie jar persist:mistral (noms uniquement, jamais
+// les valeurs) et appelle les endpoints de facturation avec (a) tous les
+// cookies du domaine, (b) la session seule — réponses sanitizées (les
+// chaînes sont remplacées par <str:N>). À lancer app quittée proprement
+// (les cookies sont alors flushés sur disque).
+
+async function runProbe() {
+  const ses = require("electron").session.fromPartition(auth.MISTRAL_PARTITION);
+  const all = await ses.cookies.get({ url: auth.TARGET_URL });
+  console.log(
+    "cookies:",
+    JSON.stringify(
+      all.map((c) => ({ name: c.name, domain: c.domain, hostOnly: c.hostOnly }))
+    )
+  );
+  const sess = budget.pickSessionCookies(all);
+  console.log("session cookies:", sess.length);
+
+  const sanitize = (v, d = 0) => {
+    if (v == null || typeof v === "number" || typeof v === "boolean") return v;
+    if (typeof v === "string") return `<str:${v.length}>`;
+    if (Array.isArray(v)) return v.map((x) => sanitize(x, d + 1));
+    if (typeof v === "object" && d < 6) {
+      const o = {};
+      for (const [k, x] of Object.entries(v)) o[k] = sanitize(x, d + 1);
+      return o;
+    }
+    return typeof v;
+  };
+
+  const urls = {
+    credits: budget.CREDITS_URL,
+    budget: budget.BUDGET_URL,
+    plan: "https://admin.mistral.ai/api/local-trpc/billing.info?input=" +
+      encodeURIComponent('{"json":null,"meta":{"values":["undefined"],"v":1}}'),
+  };
+  for (const [name, url] of Object.entries(urls)) {
+    for (const [label, header] of [
+      ["all-cookies", budget.cookiesToHeader(all)],
+      ["session-only", budget.cookiesToHeader(sess)],
+    ]) {
+      try {
+        const r = await budget.fetchJsonWithCookie({ url, cookie: header });
+        console.log(
+          `--- ${name} [${label}] ok=${r.ok} status-err=${r.error ?? "-"} body=`,
+          JSON.stringify(sanitize(r.json ?? null)).slice(0, 600)
+        );
+      } catch (e) {
+        console.log(`--- ${name} [${label}] EXC ${e.message}`);
+      }
+    }
+  }
+  app.exit(0);
+}
+
+// single instance : une seule app systray à la fois (pas en mode --smoke/--probe :
+// les self-checks doivent pouvoir tourner même si l'app est déjà lancée)
+if (!SMOKE && !PROBE) {
   const gotLock = app.requestSingleInstanceLock();
   if (!gotLock) {
     app.quit();

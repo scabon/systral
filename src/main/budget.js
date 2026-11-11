@@ -49,13 +49,23 @@ function cookiesToHeader(cookies) {
 
 // fetch GET avec le cookie de session en header. `cookie` est la valeur
 // complète du header Cookie (ex. "ory_session_x=abc; autre=def").
+// Des headers façon navigateur (UA Chrome, Accept JSON) sont envoyés par
+// défaut : le BFF est derrière Cloudflare/Kong et peut traiter différemment
+// un client node/undici.
+const BROWSER_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
+
 async function fetchJsonWithCookie({ fetchImpl = fetch, url, cookie }) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 10000);
   let response;
   try {
     response = await fetchImpl(url, {
-      headers: cookie ? { Cookie: cookie } : {},
+      headers: {
+        "User-Agent": BROWSER_UA,
+        Accept: "application/json",
+        ...(cookie ? { Cookie: cookie } : {}),
+      },
       signal: ctrl.signal,
       redirect: "follow",
     });
@@ -184,12 +194,16 @@ async function fetchSubscriptionPlan({ fetchImpl, cookie }) {
 }
 
 // Rafraîchit les trois sources "compte" dans le store et renvoie le résumé.
-// Sans cookie, tout échoue vite (401/redirect) et le badge retombe en local.
-async function refreshAccount({ store, fetchImpl = fetch, cookie }) {
+// `cookie` (string) ou `cookieFor(url)` (fonction, ex. cookie jar par
+// sous-domaine) ; sans cookie, tout échoue vite et le badge retombe en local.
+async function refreshAccount({ store, fetchImpl = fetch, cookie, cookieFor }) {
+  const forUrl = (url) =>
+    typeof cookieFor === "function" ? cookieFor(url) : cookie;
+  const c = (url) => forUrl(url);
   const [creditsRes, adminRes, planRes] = await Promise.allSettled([
-    cookie ? fetchConsoleCredits({ fetchImpl, cookie }) : Promise.resolve({ ok: false, error: "Pas de cookie de session." }),
-    cookie ? fetchAccountBudget({ fetchImpl, cookie }) : Promise.resolve({ ok: false, error: "Pas de cookie de session." }),
-    cookie ? fetchSubscriptionPlan({ fetchImpl, cookie }) : Promise.resolve({ ok: false, error: "Pas de cookie de session." }),
+    c(CREDITS_URL) ? fetchConsoleCredits({ fetchImpl, cookie: c(CREDITS_URL) }) : Promise.resolve({ ok: false, error: "Pas de cookie de session." }),
+    c(BUDGET_URL) ? fetchAccountBudget({ fetchImpl, cookie: c(BUDGET_URL) }) : Promise.resolve({ ok: false, error: "Pas de cookie de session." }),
+    c(BUDGET_URL) ? fetchSubscriptionPlan({ fetchImpl, cookie: c(BUDGET_URL) }) : Promise.resolve({ ok: false, error: "Pas de cookie de session." }),
   ]);
   const out = {};
   const apply = (key, errKey, r) => {

@@ -36,9 +36,13 @@ async function getSessionCookies() {
   return pickSessionCookies(cookies);
 }
 
-// Header Cookie envoyé au BFF de facturation.
-async function getCookieHeader() {
-  return cookiesToHeader(await getSessionCookies());
+// Tous les cookies applicables à `url`, comme un navigateur les enverrait
+// (ory_session_* + csrf_token_* + __cf_bm + …, y compris les host-only du
+// sous-domaine cible) — le BFF peut attendre les cookies de bord
+// (CSRF/Cloudflare) en plus de la session.
+async function getCookieHeader(url = TARGET_URL) {
+  const cookies = await getSes().cookies.get({ url });
+  return cookiesToHeader(cookies);
 }
 
 async function isConnected() {
@@ -67,7 +71,11 @@ function login() {
     };
     const timer = setInterval(async () => {
       try {
-        if (await isConnected()) finish(true);
+        if (await isConnected()) {
+          // flush disque : la session survit à un crash de l'app
+          await getSes().cookies.flushStore().catch(() => {});
+          finish(true);
+        }
       } catch {
         // on retente au prochain tick
       }
