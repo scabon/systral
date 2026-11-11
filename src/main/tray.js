@@ -2,10 +2,10 @@
 // dynamiquement (fenêtre cachée canvas -> nativeImage) et badge dock macOS.
 
 const path = require("node:path");
-const { app, Tray, Menu, nativeImage } = require("electron");
+const { app, Tray, Menu, nativeImage, screen } = require("electron");
 
 const ICON_PATH = path.join(__dirname, "..", "..", "assets", "icons", "icon-128.png");
-const BADGE_SIZES = [16, 32, 64, 128];
+const BADGE_SIZES = [16, 24, 32, 48, 64, 128];
 
 function createTray(ctx) {
   const baseIcon = nativeImage.createFromPath(
@@ -22,7 +22,19 @@ function createTray(ctx) {
       const tpl = lastImages["64:t"] ?? lastImages["32:t"];
       if (tpl) return tpl;
     }
-    return lastImages["64"] ?? lastImages["128"] ?? lastImages["32"] ?? baseIcon;
+    // Windows/Linux : le tray s'affiche à ~16 px × scaleFactor — prendre le
+    // rendu le plus proche, sinon un 64 px réduit à 16 rend le % illisible.
+    const scale = screen?.getPrimaryDisplay?.()?.scaleFactor ?? 1;
+    const target = Math.round(16 * scale);
+    const sizes = Object.keys(lastImages)
+      .filter((k) => !k.endsWith(":t"))
+      .map(Number)
+      .sort((a, b) => a - b);
+    if (!sizes.length) return baseIcon;
+    const best = sizes.reduce((p, c) =>
+      Math.abs(c - target) < Math.abs(p - target) ? c : p
+    );
+    return lastImages[String(best)] ?? baseIcon;
   }
 
   function applyImage() {

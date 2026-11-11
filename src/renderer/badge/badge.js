@@ -19,8 +19,11 @@ function draw(size, req, template) {
     g.fillRect(0, 0, size, size);
     g.globalCompositeOperation = "source-over";
   } else if (req.hasBadge) {
-    // pastille en bas à droite, style badge navigateur
-    const r = size * 0.38;
+    // pastille en bas à droite, style badge navigateur — texte le plus gros
+    // possible : sans "%" sous 24 px, et auto-réduit si ça dépasse (100%)
+    const withPct = size >= 24;
+    const label = withPct ? `${req.pct}%` : `${req.pct}`;
+    const r = size * (withPct ? 0.38 : 0.44);
     const cx = size - r * 0.95;
     const cy = size - r * 0.95;
     g.beginPath();
@@ -28,15 +31,25 @@ function draw(size, req, template) {
     g.fillStyle = "#ffffff";
     g.fill();
     g.beginPath();
-    g.arc(cx, cy, r * 0.88, 0, Math.PI * 2);
+    g.arc(cx, cy, r * 0.86, 0, Math.PI * 2);
     g.fillStyle = req.color;
     g.fill();
-    const fontSize = size >= 48 ? size * 0.32 : size * 0.4;
-    g.fillStyle = "#ffffff";
-    g.font = `bold ${fontSize}px system-ui, sans-serif`;
+    let fontSize = withPct ? (size >= 48 ? size * 0.3 : size * 0.38) : size * 0.48;
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText(`${req.pct}%`, cx, cy + size * 0.01);
+    g.font = `bold ${fontSize}px system-ui, sans-serif`;
+    const maxW = r * 1.6;
+    const w = g.measureText(label).width;
+    if (w > maxW) {
+      fontSize *= maxW / w;
+      g.font = `bold ${fontSize}px system-ui, sans-serif`;
+    }
+    const ty = cy + size * 0.01;
+    g.lineWidth = Math.max(1, size * 0.035);
+    g.strokeStyle = "rgba(0,0,0,0.25)";
+    g.strokeText(label, cx, ty);
+    g.fillStyle = "#ffffff";
+    g.fillText(label, cx, ty);
   }
   return c.toDataURL("image/png");
 }
