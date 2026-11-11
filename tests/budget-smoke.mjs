@@ -155,6 +155,29 @@ check(
   };
   const s2 = await refreshAccount({ store, fetchImpl, cookie: COOKIE });
   check("refresh avec cookie -> credits ok", s2.consoleCredits?.total === 10 && s2.consoleCreditsError === null);
+
+  // régression : cookieFor ASYNC (auth.getCookieHeader lit le jar Electron et
+  // renvoie une Promise) — il faut l'await, sinon le header Cookie vaut
+  // "[object Promise]" et le BFF répond 401.
+  const seenCookies = [];
+  const fetchImpl2 = async (url, opts) => {
+    seenCookies.push(opts?.headers?.Cookie);
+    if (url === CREDITS_URL) {
+      return { ok: true, status: 200, redirected: false, url, json: async () => ({ wallet_amount: 10, credit_notes_amount: 0, ongoing_usage_balance: 2, currency: "EUR" }) };
+    }
+    return { ok: false, status: 404, redirected: false, url, json: async () => ({}) };
+  };
+  const asyncCookieFor = async (url) =>
+    url.includes("console.mistral.ai") ? "ory_session_x=abc; csrf_token_y=1" : "ory_session_x=abc";
+  const s3 = await refreshAccount({ store, fetchImpl: fetchImpl2, cookieFor: asyncCookieFor });
+  check(
+    "cookieFor async awaité (header = string, pas [object Promise])",
+    seenCookies.length > 0 &&
+      seenCookies.every((c) => typeof c === "string" && c.includes("ory_session_x=abc")) &&
+      !seenCookies.some((c) => c.includes("Promise")),
+    JSON.stringify(seenCookies)
+  );
+  check("refresh avec cookieFor async -> credits ok", s3.consoleCredits?.total === 10 && s3.consoleCreditsError === null);
   rmSync(dir, { recursive: true, force: true });
 }
 
