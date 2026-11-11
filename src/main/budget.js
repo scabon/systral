@@ -1,0 +1,205 @@
+// Systral - lecture de la conso réelle du compte Mistral (porté du
+// background de Netstral). Dans l'app desktop il n'y a pas de cookies de
+// navigateur : le cookie de session (ory_session_*) est collé volontairement
+// dans les réglages et envoyé en header Cookie uniquement à *.mistral.ai.
+// Pur : fetch injectable, store injecté (createStore), testable en Node.
+
+const { flattenNumeric, flattenStrings, classifyPlan, SUBSCRIPTION_PROCS } = require("../shared/plans.js");
+
+const CREDITS_URL = "https://console.mistral.ai/api/billing/credits";
+const BUDGET_URL =
+  "https://admin.mistral.ai/api/local-trpc/billing.budget?input=" +
+  encodeURIComponent('{"json":null,"meta":{"values":["undefined"],"v":1}}');
+
+const NULL_INPUT = encodeURIComponent(
+  '{"json":null,"meta":{"values":["undefined"],"v":1}}'
+);
+const subscriptionUrl = (proc) =>
+  `https://admin.mistral.ai/api/local-trpc/${proc}?input=${NULL_INPUT}`;
+
+// Aperçu JSON tronqué, sans jamais contenir de secret (endpoints billing :
+// chiffres et dates uniquement).
+function safePreview(data) {
+  try {
+    return JSON.stringify(data).slice(0, 1200);
+  } catch {
+    return "";
+  }
+}
+
+// fetch GET avec le cookie de session en header. `cookie` est la valeur
+// complète du header Cookie (ex. "ory_session_x=abc; autre=def").
+async function fetchJsonWithCookie({ fetchImpl = fetch, url, cookie }) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      headers: cookie ? { Cookie: cookie } : {},
+      signal: ctrl.signal,
+      redirect: "follow",
+    });
+  } catch (err) {
+    return { ok: false, error: `Réseau : ${err.message}` };
+  } finally {
+    clearTimeout(timer);
+  }
+  if (response.redirected && response.url.includes("auth.mistral.ai")) {
+    return { ok: false, error: "Session Mistral absente/expirée (redirigé vers la login)." };
+  }
+  if (response.status === 401 || response.status === 403) {
+    return { ok: false, error: `Session Mistral absente/expirée (HTTP ${response.status}).` };
+  }
+  if (!response.ok) {
+    return { ok: false, error: `HTTP ${response.status}` };
+  }
+  try {
+    return { ok: true, json: await response.json() };
+  } catch {
+    return { ok: false, error: "Réponse non-JSON (session invalide ?)" };
+  }
+}
+
+// Crédits PAYG de la console.
+async function fetchConsoleCredits({ fetchImpl, cookie }) {
+  const res = await fetchJsonWithCookie({ fetchImpl, url: CREDITS_URL, cookie });
+  if (!res.ok) return res;
+  const data = res.json;
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return { ok: false, error: "Format de réponse inattendu (credits)." };
+  }
+  const num = (v) => (typeof v === "number" ? v : null);
+  const wallet = num(data.wallet_amount);
+  const notes = num(data.credit_notes_amount);
+  const ongoing = num(data.ongoing_usage_balance);
+  const total =
+    wallet != null || notes != null ? (wallet ?? 0) + (notes ?? 0) : null;
+  const record = {
+    fetchedAt: Date.now(),
+    source: "console-credits",
+    wallet_amount: wallet,
+    credit_notes_amount: notes,
+    ongoing_usage_balance: ongoing,
+    spent: ongoing, // hypothèse : ongoing = consommé ; debug pour confirmer
+    total,
+    currency: typeof data.currency === "string" ? data.currency : "EUR",
+    usage_percentage:
+      total != null && total > 0 && ongoing != null
+        ? (ongoing / total) * 100
+        : null,
+    rawNumeric: flattenNumeric(data),
+    rawPreview: safePreview(data),
+  };
+  return { ok: true, consoleCredits: record };
+}
+
+// Budget de l'abonnement. Réponse réelle (cf. projects/mistral-billing-api.md) :
+//   { ..., api_budget: {...}, vibe_budget: {...} } — le %/budget du plan Vibe
+//   vit dans vibe_budget ; le top-level ne reflète que l'allocation API.
+async function fetchAccountBudget({ fetchImpl, cookie }) {
+  const res = await fetchJsonWithCookie({ fetchImpl, url: BUDGET_URL, cookie });
+  if (!res.ok) return res;
+  const data = res.json?.result?.data?.json ?? res.json?.result?.data ?? null;
+  if (!data || typeof data !== "object") {
+    return { ok: false, error: "Format de réponse inattendu." };
+  }
+  const pick = (o) =>
+    o && typeof o === "object" && typeof o.usage_percentage === "number"
+      ? {
+          usage_percentage: o.usage_percentage,
+          initial_budget: o.initial_budget ?? null,
+          currency: o.currency ?? "EUR",
+          reset_at: o.reset_at ?? null,
+        }
+      : null;
+  const record = {
+    fetchedAt: Date.now(),
+    source: "admin-budget",
+    vibe: pick(data.vibe_budget),
+    api: pick(data.api_budget) ?? pick(data),
+    rawNumeric: flattenNumeric(data),
+    rawPreview: safePreview(data),
+  };
+  if (!record.vibe && !record.api) {
+    return { ok: false, error: "Aucun budget exploitable dans la réponse." };
+  }
+  return { ok: true, accountBudget: record };
+}
+
+// Sonde les procédures local-trpc de la famille subscriptions/info pour
+// extraire le palier du compte.
+async function fetchSubscriptionPlan({ fetchImpl, cookie }) {
+  let lastError = null;
+  for (const proc of SUBSCRIPTION_PROCS) {
+    const res = await fetchJsonWithCookie({
+      fetchImpl,
+      url: subscriptionUrl(proc),
+      cookie,
+    });
+    if (!res.ok) {
+      lastError = res.error;
+      continue;
+    }
+    const data =
+      res.json?.result?.data?.json ?? res.json?.result?.data ?? res.json ?? null;
+    if (!data || typeof data !== "object") {
+      lastError = "Format de réponse inattendu.";
+      continue;
+    }
+    const strings = flattenStrings(data);
+    const found = classifyPlan(strings);
+    const record = {
+      fetchedAt: Date.now(),
+      source: `admin-trpc:${proc}`,
+      plan: found?.plan ?? null,
+      planRaw: found?.raw ?? null,
+      planPath: found?.path ?? null,
+      rawStrings: strings,
+      rawPreview: safePreview(data),
+    };
+    if (found) return { ok: true, subscriptionPlan: record };
+    lastError = "Réponse reçue mais aucun nom de plan reconnu.";
+  }
+  return { ok: false, error: lastError ?? "Aucune réponse exploitable." };
+}
+
+// Rafraîchit les trois sources "compte" dans le store et renvoie le résumé.
+// Sans cookie, tout échoue vite (401/redirect) et le badge retombe en local.
+async function refreshAccount({ store, fetchImpl = fetch, cookie }) {
+  const [creditsRes, adminRes, planRes] = await Promise.allSettled([
+    cookie ? fetchConsoleCredits({ fetchImpl, cookie }) : Promise.resolve({ ok: false, error: "Pas de cookie de session." }),
+    cookie ? fetchAccountBudget({ fetchImpl, cookie }) : Promise.resolve({ ok: false, error: "Pas de cookie de session." }),
+    cookie ? fetchSubscriptionPlan({ fetchImpl, cookie }) : Promise.resolve({ ok: false, error: "Pas de cookie de session." }),
+  ]);
+  const out = {};
+  const apply = (key, errKey, r) => {
+    if (r.ok) {
+      out[key] = r[key];
+      return { [errKey]: null };
+    }
+    return { [errKey]: r.error };
+  };
+  const patch = {};
+  if (creditsRes.status === "fulfilled") Object.assign(patch, apply("consoleCredits", "consoleCreditsError", creditsRes.value));
+  if (adminRes.status === "fulfilled") Object.assign(patch, apply("accountBudget", "accountBudgetError", adminRes.value));
+  if (planRes.status === "fulfilled") Object.assign(patch, apply("subscriptionPlan", "subscriptionPlanError", planRes.value));
+  await store.set(patch);
+  return {
+    consoleCredits: out.consoleCredits ?? null,
+    consoleCreditsError: patch.consoleCreditsError ?? null,
+    accountBudget: out.accountBudget ?? null,
+    accountBudgetError: patch.accountBudgetError ?? null,
+    subscriptionPlan: out.subscriptionPlan ?? null,
+    subscriptionPlanError: patch.subscriptionPlanError ?? null,
+  };
+}
+
+module.exports = {
+  CREDITS_URL,
+  BUDGET_URL,
+  fetchJsonWithCookie,
+  fetchConsoleCredits,
+  fetchAccountBudget,
+  fetchSubscriptionPlan,
+  refreshAccount,
+};

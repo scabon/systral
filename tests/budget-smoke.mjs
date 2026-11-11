@@ -1,0 +1,136 @@
+// Smoke test de la lecture de conso compte (budget.js) avec fetch mocké :
+// header Cookie envoyé tel quel, parsing des crédits PAYG, priorité
+// vibe_budget/api_budget de billing.budget, 401 et redirect login gérés,
+// refreshAccount écrit les bonnes clés (et erreurs) dans le store.
+// Usage : node tests/budget-smoke.mjs
+import {
+  fetchConsoleCredits,
+  fetchAccountBudget,
+  fetchSubscriptionPlan,
+  refreshAccount,
+  CREDITS_URL,
+  BUDGET_URL,
+} from "../src/main/budget.js";
+import { createStore } from "../src/main/store.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const results = [];
+const check = (name, ok, extra = "") => {
+  results.push(ok);
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${extra ? " — " + extra : ""}`);
+};
+
+const COOKIE = "ory_session_abc=xyz; other=1";
+
+// --- crédits PAYG ---
+{
+  const calls = [];
+  const fetchImpl = async (url, opts) => {
+    calls.push({ url, opts });
+    return {
+      ok: true,
+      status: 200,
+      redirected: false,
+      url,
+      json: async () => ({ wallet_amount: 10, credit_notes_amount: 5, ongoing_usage_balance: 6, currency: "EUR" }),
+    };
+  };
+  const r = await fetchConsoleCredits({ fetchImpl, cookie: COOKIE });
+  check("credits url", calls[0].url === CREDITS_URL);
+  check("cookie transmis en header", calls[0].opts.headers.Cookie === COOKIE);
+  check(
+    "credits parsés",
+    r.ok && r.consoleCredits.total === 15 && r.consoleCredits.spent === 6 && Math.abs(r.consoleCredits.usage_percentage - 40) < 1e-9,
+    JSON.stringify(r.consoleCredits)
+  );
+}
+
+// --- billing.budget : vibe + api ---
+{
+  const fetchImpl = async (url) => {
+    check("budget url", url === BUDGET_URL);
+    return {
+      ok: true,
+      status: 200,
+      redirected: false,
+      url,
+      json: async () => ({
+        result: {
+          data: {
+            json: {
+              usage_percentage: 0.0027,
+              initial_budget: 25.5,
+              api_budget: { usage_percentage: 0.0027, initial_budget: 25.5, currency: "EUR", reset_at: "2026-12-01T00:00:00Z" },
+              vibe_budget: { usage_percentage: 21.23, initial_budget: 255, currency: "EUR", reset_at: "2026-12-01T00:00:00Z" },
+            },
+          },
+        },
+      }),
+    };
+  };
+  const r = await fetchAccountBudget({ fetchImpl, cookie: COOKIE });
+  check(
+    "vibe_budget extrait (pas le top-level)",
+    r.ok && r.accountBudget.vibe.usage_percentage === 21.23 && r.accountBudget.vibe.initial_budget === 255 && r.accountBudget.api.initial_budget === 25.5,
+    JSON.stringify(r.accountBudget)
+  );
+}
+
+// --- 401 / redirect login ---
+{
+  const r401 = await fetchAccountBudget({
+    fetchImpl: async () => ({ ok: false, status: 401, redirected: false, url: BUDGET_URL }),
+    cookie: COOKIE,
+  });
+  check("401 -> erreur session", !r401.ok && r401.error.includes("401"), r401.error);
+  const rRedir = await fetchConsoleCredits({
+    fetchImpl: async () => ({ ok: true, status: 200, redirected: true, url: "https://auth.mistral.ai/login" }),
+    cookie: COOKIE,
+  });
+  check("redirect auth -> erreur session", !rRedir.ok && rRedir.error.includes("Session"), rRedir.error);
+}
+
+// --- plan via trpc ---
+{
+  const fetchImpl = async (url) => {
+    if (url.includes("billing.subscriptions.current")) {
+      return {
+        ok: true,
+        status: 200,
+        redirected: false,
+        url,
+        json: async () => ({ result: { data: { json: { subscription: { plan: "pro" } } } } }),
+      };
+    }
+    return { ok: false, status: 404, redirected: false, url, json: async () => ({}) };
+  };
+  const r = await fetchSubscriptionPlan({ fetchImpl, cookie: COOKIE });
+  check("plan trpc détecté", r.ok && r.subscriptionPlan.plan === "pro" && r.subscriptionPlan.source === "admin-trpc:billing.subscriptions.current", JSON.stringify(r.subscriptionPlan?.plan));
+}
+
+// --- refreshAccount : store + sans cookie ---
+{
+  const dir = mkdtempSync(join(tmpdir(), "systral-test-"));
+  const store = createStore(join(dir, "store.json"));
+  // sans cookie : tout échoue vite, erreurs écrites, pas de crash
+  const summary = await refreshAccount({ store, cookie: null });
+  check("sans cookie -> erreurs documentées", summary.consoleCreditsError === "Pas de cookie de session." && summary.accountBudget === null);
+  const st = await store.get(["consoleCreditsError", "accountBudgetError"]);
+  check("erreurs persistées dans le store", st.consoleCreditsError === "Pas de cookie de session." && st.accountBudgetError === "Pas de cookie de session.");
+
+  const fetchImpl = async (url) => {
+    if (url === CREDITS_URL) {
+      return { ok: true, status: 200, redirected: false, url, json: async () => ({ wallet_amount: 10, credit_notes_amount: 0, ongoing_usage_balance: 2, currency: "EUR" }) };
+    }
+    return { ok: false, status: 404, redirected: false, url, json: async () => ({}) };
+  };
+  const s2 = await refreshAccount({ store, fetchImpl, cookie: COOKIE });
+  check("refresh avec cookie -> credits ok", s2.consoleCredits?.total === 10 && s2.consoleCreditsError === null);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+const pass = results.every(Boolean);
+console.log(pass ? "PASS" : "FAIL");
+process.exit(pass ? 0 : 1);

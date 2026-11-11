@@ -1,0 +1,182 @@
+// Génère les icônes de l'extension (16/32/48/128) sans dépendance :
+// PNG RGBA encodé à la main (IHDR/IDAT/IEND), zlib fourni par Node.
+// Usage : node tools/gen-icons.js
+
+import { deflateSync } from "node:zlib";
+import { writeFileSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const OUT_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "assets", "icons");
+mkdirSync(OUT_DIR, { recursive: true });
+
+const ORANGE = [255, 122, 60, 255];
+const WHITE = [255, 255, 255, 255];
+
+function pngChunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const typeBuf = Buffer.from(type, "ascii");
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(
+    crc32(Buffer.concat([typeBuf, data]))
+  );
+  return Buffer.concat([len, typeBuf, data, crcBuf]);
+}
+
+// CRC32 (PNG) — table calculée à la volée
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+// Canvas RGBA simple : set(x, y, [r,g,b,a]) avec blend alpha
+class Canvas {
+  constructor(size) {
+    this.size = size;
+    this.data = new Uint8Array(size * size * 4);
+  }
+  set(x, y, color) {
+    if (x < 0 || y < 0 || x >= this.size || y >= this.size) return;
+    const i = (y * this.size + x) * 4;
+    const [r, g, b, a] = color;
+    const ia = this.data[i + 3];
+    const outA = a + (ia * (255 - a)) / 255;
+    if (outA === 0) return;
+    for (let c = 0; c < 3; c++) {
+      this.data[i + c] = Math.round(
+        (color[c] * a + this.data[i + c] * ia * (255 - a) / 255) / outA
+      );
+    }
+    this.data[i + 3] = Math.round(outA);
+  }
+  // carré arrondi plein
+  roundedSquare(cx, cy, half, radius, color) {
+    for (let y = 0; y < this.size; y++) {
+      for (let x = 0; x < this.size; x++) {
+        const dx = Math.abs(x - cx) - (half - radius);
+        const dy = Math.abs(y - cy) - (half - radius);
+        const outside = Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) - radius;
+        const inside = Math.min(Math.max(dx, dy), 0);
+        const dist = outside + inside;
+        // antialias sur 1 px
+        const a = dist <= 0 ? 1 : dist < 1 ? 1 - dist : 0;
+        if (a > 0) {
+          this.set(x, y, [color[0], color[1], color[2], Math.round(color[3] * a)]);
+        }
+      }
+    }
+  }
+  // disque plein
+  circle(cx, cy, r, color) {
+    for (let y = Math.floor(cy - r) - 1; y <= cy + r + 1; y++) {
+      for (let x = Math.floor(cx - r) - 1; x <= cx + r + 1; x++) {
+        const d = Math.hypot(x - cx, y - cy);
+        const a = d <= r - 0.5 ? 1 : d < r + 0.5 ? 1 - (d - (r - 0.5)) : 0;
+        if (a > 0) {
+          this.set(x, y, [color[0], color[1], color[2], Math.round(color[3] * a)]);
+        }
+      }
+    }
+  }
+  // triangle plein (3 sommets)
+  triangle(v1, v2, v3, color) {
+    const minY = Math.floor(Math.min(v1[1], v2[1], v3[1])) - 1;
+    const maxY = Math.ceil(Math.max(v1[1], v2[1], v3[1])) + 1;
+    const minX = Math.floor(Math.min(v1[0], v2[0], v3[0])) - 1;
+    const maxX = Math.ceil(Math.max(v1[0], v2[0], v3[0])) + 1;
+    const sign = (a, b, c) =>
+      (a[0] - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (a[1] - c[1]);
+    const d1 = sign(v1, v2, v3);
+    const d2 = sign(v2, v3, v1);
+    const d3 = sign(v3, v1, v2);
+    const isNeg = (v) => v < -0.5;
+    const isPos = (v) => v > 0.5;
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const p = [x, y];
+        const dd1 = sign(p, v1, v2);
+        const dd2 = sign(p, v2, v3);
+        const dd3 = sign(p, v3, v1);
+        const hasNeg = isNeg(dd1) || isNeg(dd2) || isNeg(dd3);
+        const hasPos = isPos(dd1) || isPos(dd2) || isPos(dd3);
+        if (!(hasNeg && hasPos)) this.set(x, y, color);
+      }
+    }
+  }
+  toPng() {
+    const { size, data } = this;
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(size, 0);
+    ihdr.writeUInt32BE(size, 4);
+    ihdr[8] = 8; // profondeur
+    ihdr[9] = 6; // couleur RGBA
+    //filtre 0 par ligne
+    const raw = Buffer.alloc(size * (size * 4 + 1));
+    for (let y = 0; y < size; y++) {
+      raw[y * (size * 4 + 1)] = 0;
+      Buffer.from(data.buffer, y * size * 4, size * 4).copy(
+        raw,
+        y * (size * 4 + 1) + 1
+      );
+    }
+    const idat = deflateSync(raw, { level: 9 });
+    return Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      pngChunk("IHDR", ihdr),
+      pngChunk("IDAT", idat),
+      pngChunk("IEND", Buffer.alloc(0)),
+    ]);
+  }
+}
+
+// Design : carré orange arrondi + bulle blanche (cercle + queue triangulaire)
+// + trois points orange = bulle de chat minimaliste.
+function draw(size) {
+  const c = new Canvas(size);
+  const center = (size - 1) / 2;
+  const half = size * 0.46;
+  c.roundedSquare(center, center, half, size * 0.18, ORANGE);
+
+  // bulle blanche
+  const r = size * 0.26;
+  const bubbleY = center - size * 0.03;
+  c.circle(center, bubbleY, r, WHITE);
+  // queue vers le bas-gauche
+  c.triangle(
+    [center - r * 0.9, bubbleY + r * 0.55],
+    [center - r * 1.15, bubbleY + r * 1.45],
+    [center - r * 0.25, bubbleY + r * 0.85],
+    WHITE
+  );
+
+  // trois points orange
+  if (size >= 32) {
+    const dotR = size * 0.05;
+    const gap = size * 0.13;
+    c.circle(center - gap, bubbleY, dotR, ORANGE);
+    c.circle(center, bubbleY, dotR, ORANGE);
+    c.circle(center + gap, bubbleY, dotR, ORANGE);
+  } else {
+    // à 16px, un seul point lisible
+    c.circle(center, bubbleY, size * 0.05, ORANGE);
+  }
+  return c.toPng();
+}
+
+for (const size of [16, 32, 48, 128]) {
+  const out = join(OUT_DIR, `icon-${size}.png`);
+  writeFileSync(out, draw(size));
+  console.log(`wrote ${out}`);
+}
