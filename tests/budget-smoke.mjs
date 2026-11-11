@@ -155,6 +155,14 @@ check(
   };
   const s2 = await refreshAccount({ store, fetchImpl, cookie: COOKIE });
   check("refresh avec cookie -> credits ok", s2.consoleCredits?.total === 10 && s2.consoleCreditsError === null);
+  // régression : les DONNÉES doivent être écrites dans le store (pas seulement
+  // renvoyées dans le résumé) — sinon le badge ne passe jamais en mode account
+  const persisted = await store.get(["consoleCredits", "consoleCreditsError"]);
+  check(
+    "données persistées dans le store",
+    persisted.consoleCredits?.total === 10 && persisted.consoleCreditsError === null,
+    JSON.stringify(persisted.consoleCredits?.total)
+  );
 
   // régression : cookieFor ASYNC (auth.getCookieHeader lit le jar Electron et
   // renvoie une Promise) — il faut l'await, sinon le header Cookie vaut

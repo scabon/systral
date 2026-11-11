@@ -215,7 +215,9 @@ async function refreshAccount({ store, fetchImpl = fetch, cookie, cookieFor }) {
   const apply = (key, errKey, r) => {
     if (r.ok) {
       out[key] = r[key];
-      return { [errKey]: null };
+      // la donnée DOIT partir dans le store (sinon getBadgeState ne la voit
+      // jamais et le badge ne passe jamais en mode "account")
+      return { [key]: r[key], [errKey]: null };
     }
     return { [errKey]: r.error };
   };

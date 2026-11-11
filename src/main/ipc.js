@@ -27,8 +27,10 @@ function registerIpc(ctx) {
     await ctx.store.set({
       consoleCredits: null,
       accountBudget: null,
+      subscriptionPlan: null,
       consoleCreditsError: null,
       accountBudgetError: null,
+      subscriptionPlanError: null,
     });
     await ctx.refreshBudgetAndBadge();
     return { ok: true, connected: false };
