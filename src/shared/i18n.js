@@ -54,6 +54,8 @@ const I18N_MESSAGES = {
     reset_tomorrow: "demain",
     reset_today: "aujourd'hui",
     session_error_connect: "{err} Connectez-vous sur {link}.",
+    session_connect_hint:
+      "Connectez-vous à votre compte Mistral (bouton « Se connecter ») pour afficher votre consommation réelle — {link}.",
     proj_title: "Projection fin de période",
     proj_rate: "Rythme actuel : {r} %/jour ({e} j écoulés sur {p}, réinit dans {d} j)",
     proj_100_before: "À ce rythme, 100 % atteints dans ~{n} j (avant la réinitialisation)",
@@ -65,10 +67,6 @@ const I18N_MESSAGES = {
     notif_body: "{label} : {pct} % du budget consommé ({amount}).",
     // réglages (dans le panneau)
     set_title: "Réglages",
-    set_key_label: "Clé API Mistral",
-    set_key_ph: "Ex. …",
-    set_budget_label: "Budget de tokens mensuel (comptage local)",
-    set_budget_ph: "ex. 1000000",
     account_label: "Compte Mistral",
     account_connected: "connecté",
     account_not_connected: "non connecté",
@@ -90,26 +88,16 @@ const I18N_MESSAGES = {
     set_autostart: "Lancer au démarrage",
     notif_reset_title: "Systral — quota réinitialisé",
     notif_reset_body: "Nouveau cycle de facturation : la consommation repart de 0.",
-    // chat
-    sp_placeholder: "Message à Systral… (Entrée pour envoyer, Maj+Entrée pour un saut de ligne)",
-    sp_send: "Envoyer",
-    sp_new_chat: "Nouvelle conversation",
-    sp_models_refresh: "Actualiser la liste des modèles",
-    sp_err_no_key: "Aucune clé API configurée. Ouvrez les réglages de Systral pour la coller.",
-    sp_err_no_key_local: "Configurez votre clé API Mistral dans les réglages du panneau.",
-    sp_hint: "Posez une question à Systral.",
-    sp_meta: "{in} tokens in, {out} tokens out",
     // aide (contenu de la vue Aide)
     help_lead:
-      "Discutez avec les modèles Mistral depuis le systray, avec un badge de consommation sur l'icône.",
-    help_byok_h: "BYOK — Bring Your Own Key",
+      "Suivez votre consommation Mistral (badge sur l'icône du systray) et ouvrez chat.mistral.ai en un clic.",
+    help_byok_h: "Aucune clé API requise",
     help_byok_p:
-      "Systral appelle directement l'API Mistral (api.mistral.ai) depuis votre machine, avec votre propre clé API. Aucune donnée ne transite par un serveur intermédiaire ; la clé reste stockée localement (fichier de config à droits restreints).",
+      "Systral n'appelle jamais l'API Mistral : le chat se fait sur chat.mistral.ai. L'app lit la facturation avec la session du compte (bouton « Se connecter ») ; aucune donnée ne transite par un serveur intermédiaire.",
     help_usage_h: "Consommation du compte",
     help_usage_p:
-      "Via le bouton « Se connecter », l'app ouvre console.mistral.ai dans une fenêtre intégrée : aucun mot de passe ni cookie à copier, la session reste dans le cookie jar chiffré de l'app. Elle lit alors la consommation réelle du compte et l'affiche sur l'icône du systray et dans le panneau. Sans connexion, elle retombe sur un comptage local des tokens passés par Systral.",
+      "Via le bouton « Se connecter », l'app ouvre console.mistral.ai dans une fenêtre intégrée : aucun mot de passe ni cookie à copier, la session reste dans le cookie jar chiffré de l'app. Elle lit alors la consommation réelle du compte et l'affiche sur l'icône du systray et dans le panneau. Sans connexion, aucune donnée de compte n'est disponible.",
     help_links_h: "Liens",
-    help_links_keys: "Créer une clé API (La Plateforme)",
     help_links_sub: "Abonnement (admin.mistral.ai)",
     help_links_src: "Code source (GitHub scabon/systral)",
     help_project_h: "Projet",
@@ -117,7 +105,7 @@ const I18N_MESSAGES = {
       "Projet personnel de la famille Cabon14 — compagnon desktop de Monstral (WearOS) et de Netstral (extension navigateur). Windows/macOS/Linux via Electron. Non publié sur les stores à ce stade.",
     // à propos (vue À propos, style wagonBAR : site / support / dons)
     about_tagline:
-      "Application systray pour discuter avec les modèles Mistral, avec un badge de consommation sur l'icône.",
+      "Application systray pour suivre sa consommation Mistral, avec un badge sur l'icône du tray et un raccourci vers chat.mistral.ai.",
     about_note:
       "Projet personnel, non affilié à Mistral. Vos données restent sur votre machine.",
     made_by: "Créé par :",
@@ -176,6 +164,8 @@ const I18N_MESSAGES = {
     reset_tomorrow: "tomorrow",
     reset_today: "today",
     session_error_connect: "{err} Sign in to {link}.",
+    session_connect_hint:
+      "Sign in to your Mistral account (\"Sign in\" button) to show your real usage — {link}.",
     proj_title: "End-of-period projection",
     proj_rate: "Current rate: {r} %/day ({e} of {p} days elapsed, reset in {d} d)",
     proj_100_before: "At this rate, 100 % reached in ~{n} d (before reset)",
@@ -186,10 +176,6 @@ const I18N_MESSAGES = {
     notif_title: "Systral — usage at {pct} %",
     notif_body: "{label}: {pct} % of the budget used ({amount}).",
     set_title: "Settings",
-    set_key_label: "Mistral API key",
-    set_key_ph: "Ex. …",
-    set_budget_label: "Monthly token budget (local count)",
-    set_budget_ph: "e.g. 1000000",
     account_label: "Mistral account",
     account_connected: "connected",
     account_not_connected: "not connected",
@@ -211,31 +197,22 @@ const I18N_MESSAGES = {
     set_autostart: "Launch at login",
     notif_reset_title: "Systral — quota reset",
     notif_reset_body: "New billing cycle: usage is back to 0.",
-    sp_placeholder: "Message to Systral… (Enter to send, Shift+Enter for a new line)",
-    sp_send: "Send",
-    sp_new_chat: "New conversation",
-    sp_models_refresh: "Refresh the model list",
-    sp_err_no_key: "No API key configured. Open Systral's settings to paste it.",
-    sp_err_no_key_local: "Configure your Mistral API key in the panel's settings.",
-    sp_hint: "Ask Systral anything.",
-    sp_meta: "{in} tokens in, {out} tokens out",
     help_lead:
-      "Chat with Mistral models from the system tray, with a usage badge on the tray icon.",
-    help_byok_h: "BYOK — Bring Your Own Key",
+      "Track your Mistral usage (badge on the tray icon) and open chat.mistral.ai in one click.",
+    help_byok_h: "No API key needed",
     help_byok_p:
-      "Systral calls the Mistral API (api.mistral.ai) directly from your machine, with your own API key. No data goes through an intermediary server; the key stays stored locally (config file with restricted permissions).",
+      "Systral never calls the Mistral API: chat happens on chat.mistral.ai. The app reads billing through the account session (\"Sign in\" button); no data goes through any intermediary server.",
     help_usage_h: "Account usage",
     help_usage_p:
-      "With the \"Sign in\" button, the app opens console.mistral.ai in an embedded window: no password or cookie to paste, the session stays in the app's encrypted cookie jar. It then reads the account's real usage and shows it on the tray icon and in the panel. Without sign-in, it falls back to a local count of tokens sent through Systral.",
+      "With the \"Sign in\" button, the app opens console.mistral.ai in an embedded window: no password or cookie to paste, the session stays in the app's encrypted cookie jar. It then reads the account's real usage and shows it on the tray icon and in the panel. Without sign-in, no account data is available.",
     help_links_h: "Links",
-    help_links_keys: "Create an API key (La Plateforme)",
     help_links_sub: "Subscription (admin.mistral.ai)",
     help_links_src: "Source code (GitHub scabon/systral)",
     help_project_h: "Project",
     help_project_p:
       "Cabon14 family personal project — desktop companion of Monstral (WearOS) and Netstral (browser extension). Windows/macOS/Linux via Electron. Not published on stores yet.",
     about_tagline:
-      "System tray app to chat with Mistral models, with a usage badge on the tray icon.",
+      "System tray app to track your Mistral usage, with a badge on the tray icon and a shortcut to chat.mistral.ai.",
     about_note:
       "Personal project, not affiliated with Mistral. Your data stays on your machine.",
     made_by: "Made by:",

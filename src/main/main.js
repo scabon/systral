@@ -16,7 +16,6 @@ const { app, Notification, nativeTheme } = require("electron");
 const I18N = require("../shared/i18n.js");
 const badgeCore = require("../shared/badge-core.js");
 const { createStore } = require("./store.js");
-const mistral = require("./mistral.js");
 const budget = require("./budget.js");
 const auth = require("./auth.js");
 const { createWindows } = require("./windows.js");
@@ -71,8 +70,6 @@ async function getState() {
     "subscriptionPlan",
     "subscriptionPlanError",
     "usage",
-    "apiKey",
-    "models",
   ]);
   const badge = await getBadgeState();
   const localUsage = st.usage?.[badgeCore.monthKey()] ?? {
@@ -106,8 +103,6 @@ async function getState() {
       subscriptionPlanError: st.subscriptionPlanError ?? null,
     },
     localUsage,
-    hasApiKey: Boolean(st.apiKey),
-    modelCount: Array.isArray(st.models) ? st.models.length : 0,
   };
 }
 
@@ -171,7 +166,6 @@ async function updateBadge() {
 // ---------- conso réelle du compte ----------
 
 async function refreshBudgetAndBadge() {
-  const { apiKey } = await ctx.store.get("apiKey");
   // Cookie de session lu dans le cookie jar de l'app (fenêtre de connexion
   // intégrée) — jamais stocké dans notre store JSON. Non connecté = on
   // saute les appels compte sans erreur affichée (le panneau propose le
@@ -186,61 +180,7 @@ async function refreshBudgetAndBadge() {
       subscriptionPlanError: null,
     });
   }
-  // plan via la clé API standard si la session n'a rien donné
-  const { subscriptionPlan } = await ctx.store.get("subscriptionPlan");
-  if (!subscriptionPlan?.plan && apiKey) {
-    const r = await mistral.fetchPlanWithApiKey({ apiKey });
-    if (r.ok) {
-      await ctx.store.set({
-        subscriptionPlan: {
-          fetchedAt: Date.now(),
-          source: "api-key:billing/subscription",
-          plan: r.plan,
-          planRaw: r.planRaw,
-          planPath: r.planPath,
-          rawStrings: {},
-          rawPreview: "",
-        },
-        subscriptionPlanError: null,
-      });
-    }
-  }
   await updateBadge();
-}
-
-// ---------- chat ----------
-
-async function streamChatTo(sender, payload) {
-  const send = (m) => {
-    if (!sender.isDestroyed()) sender.send("chat:event", m);
-  };
-  const { apiKey } = await ctx.store.get("apiKey");
-  if (!apiKey) {
-    send({ type: "error", messageKey: "sp_err_no_key" });
-    return;
-  }
-  const usage = await mistral.streamChat(
-    { apiKey, model: payload?.model, messages: payload?.messages },
-    {
-      onDelta: (content) => send({ type: "delta", content }),
-      onDone: (u) => send({ type: "done", usage: u }),
-      onError: (message) => send({ type: "error", message }),
-    }
-  );
-  if (usage) {
-    const { usage: all } = await ctx.store.get("usage");
-    await ctx.store.set({ usage: badgeCore.recordUsageInto(all, usage) });
-  }
-  await updateBadge();
-  // refresh du compte throttlé (5 min), comme dans Netstral
-  const st = await ctx.store.get(["accountBudget", "consoleCredits"]);
-  const last = Math.max(
-    st.accountBudget?.fetchedAt ?? 0,
-    st.consoleCredits?.fetchedAt ?? 0
-  );
-  if (Date.now() - last > 5 * 60 * 1000) {
-    refreshBudgetAndBadge().catch(() => {});
-  }
 }
 
 // ---------- réglages : effets de bord ----------
@@ -291,7 +231,8 @@ app.whenReady().then(async () => {
     windows: ctx.windows,
     tFor,
     actions: {
-      openChat: () => ctx.windows.openChat(),
+      // « Ouvrir le chat » = raccourci vers chat.mistral.ai (comme Netstral)
+      openChat: () => require("electron").shell.openExternal("https://chat.mistral.ai/"),
       openPanel: (view) => ctx.windows.openPanel(view ?? null),
       togglePanel: () => ctx.windows.togglePanel(),
       refresh: () => refreshBudgetAndBadge().catch((e) => console.error(e)),
@@ -302,9 +243,7 @@ app.whenReady().then(async () => {
   ctx.getState = getState;
   ctx.getAccountSummary = getAccountSummary;
   ctx.refreshBudgetAndBadge = refreshBudgetAndBadge;
-  ctx.streamChatTo = streamChatTo;
   ctx.applySettingsSideEffects = applySettingsSideEffects;
-  ctx.fetchModels = (apiKey) => mistral.fetchModels({ apiKey });
   ctx.onBadgeReady = () => {
     if (lastBadgeState && lastT) ctx.tray.requestRender(lastBadgeState, lastT);
   };
@@ -360,10 +299,10 @@ async function runSmoke() {
     // store réel dans un tmp
     const tmp = path.join(os.tmpdir(), `systral-smoke-${Date.now()}.json`);
     const s = createStore(tmp);
-    await s.set({ apiKey: "k", usage: { "2026-11": { total_tokens: 24 } } });
+    await s.set({ someKey: "k", usage: { "2026-11": { total_tokens: 24 } } });
     const s2 = createStore(tmp);
-    const got = await s2.get(["apiKey", "usage"]);
-    check("store persist", got.apiKey === "k" && got.usage["2026-11"].total_tokens === 24);
+    const got = await s2.get(["someKey", "usage"]);
+    check("store persist", got.someKey === "k" && got.usage["2026-11"].total_tokens === 24);
     fs.rmSync(tmp, { force: true });
 
     // badge local
@@ -373,33 +312,37 @@ async function runSmoke() {
     });
     check("badge local 24%", st.mode === "local" && st.pct === 24 && st.color === "#1a7f37");
 
-    // SSE + streamChat avec fetch mocké
-    const sse = require("../shared/sse.js");
-    const events = [];
-    const parser = sse.createSseParser((d) => events.push(d));
-    parser.push('data: {"choices":[{"delta":{"content":"a"}}]}\ndata: [DO');
-    parser.push('NE]\n\n');
-    parser.end();
-    check("sse parse", events.length === 2 && events[1] === "[DONE]");
-
-    const chunks = [
-      'data: {"choices":[{"delta":{"content":"Bon"}}]}\n\n',
-      'data: {"choices":[{"delta":{"content":"jour"}}],"usage":{"prompt_tokens":7,"completion_tokens":5,"total_tokens":12}}\n\n',
-      "data: [DONE]\n\n",
-    ].map((c) => new TextEncoder().encode(c));
-    let i = 0;
-    const mockFetch = async () => ({
-      ok: true,
-      status: 200,
-      body: { getReader: () => ({ read: async () => (i < chunks.length ? { value: chunks[i++], done: false } : { value: undefined, done: true }) }) },
+    // badge compte (vibe_budget prioritaire)
+    const st2 = badgeCore.computeBadgeState({
+      settings: {},
+      accountBudget: {
+        fetchedAt: Date.now(),
+        vibe: { usage_percentage: 42, initial_budget: 255, currency: "EUR", reset_at: "2026-12-01T00:00:00Z" },
+        api: { usage_percentage: 1, initial_budget: 25.5, currency: "EUR", reset_at: "2026-12-01T00:00:00Z" },
+      },
+      usage: {},
     });
-    const deltas = [];
-    let doneUsage = null;
-    const usage = await mistral.streamChat(
-      { fetchImpl: mockFetch, apiKey: "k", model: "m", messages: [{ role: "user", content: "salut" }] },
-      { onDelta: (c) => deltas.push(c), onDone: (u) => (doneUsage = u), onError: (m) => check("stream error", false, m) }
+    check("badge compte vibe 42%", st2.mode === "account" && st2.labelKey === "badge_plan_vibe" && st2.pct === 42);
+
+    // budget avec fetch mocké : header Cookie + parsing vibe_budget
+    const calls = [];
+    const mockFetch = async (url, opts) => {
+      calls.push({ url, opts });
+      return {
+        ok: true,
+        status: 200,
+        redirected: false,
+        url,
+        json: async () => ({
+          result: { data: { json: { api_budget: { usage_percentage: 0.1, initial_budget: 25.5 }, vibe_budget: { usage_percentage: 42, initial_budget: 255, currency: "EUR" } } } },
+        }),
+      };
+    };
+    const r = await budget.fetchAccountBudget({ fetchImpl: mockFetch, cookie: "ory_session_x=1" });
+    check(
+      "budget vibe_budget + cookie header",
+      r.ok && r.accountBudget.vibe.usage_percentage === 42 && calls[0].opts.headers.Cookie === "ory_session_x=1"
     );
-    check("streamChat deltas", deltas.join("") === "Bonjour" && usage?.total_tokens === 12 && doneUsage === usage);
   } catch (err) {
     check("smoke exception", false, String(err));
   }

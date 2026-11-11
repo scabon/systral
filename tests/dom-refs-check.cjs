@@ -13,7 +13,6 @@ const fail = (msg) => {
 
 for (const [js, html] of [
   ["src/renderer/panel/panel.js", "src/renderer/panel/panel.html"],
-  ["src/renderer/chat/chat.js", "src/renderer/chat/chat.html"],
 ]) {
   const j = fs.readFileSync(path.join(root, js), "utf8");
   const h = fs.readFileSync(path.join(root, html), "utf8");

@@ -17,7 +17,6 @@ function baseWebPrefs() {
 
 function createWindows(ctx) {
   let panel = null;
-  let chat = null;
   let badgeWin = null;
 
   function ensurePanel() {
@@ -44,30 +43,6 @@ function createWindows(ctx) {
     return panel;
   }
 
-  function ensureChat() {
-    if (chat && !chat.isDestroyed()) return chat;
-    chat = new BrowserWindow({
-      width: 720,
-      height: 780,
-      minWidth: 420,
-      minHeight: 480,
-      show: false,
-      autoHideMenuBar: true,
-      title: "Systral",
-      backgroundColor: ctx.nativeTheme.shouldUseDarkColors ? "#1e1e1e" : "#ffffff",
-      webPreferences: baseWebPrefs(),
-    });
-    chat.loadFile(path.join(__dirname, "..", "renderer", "chat", "chat.html"));
-    chat.on("close", (e) => {
-      if (!ctx.isQuitting) {
-        e.preventDefault();
-        chat.hide();
-      }
-    });
-    chat.on("closed", () => (chat = null));
-    return chat;
-  }
-
   // Fenêtre cachée qui dessine l'icône du tray avec le badge % sur un
   // <canvas> (seul moyen fiable cross-plateforme d'écrire du texte sur
   // l'icône : nativeImage ne rasterise pas le texte, et seul macOS a un
@@ -90,9 +65,6 @@ function createWindows(ctx) {
   return {
     get panel() {
       return panel;
-    },
-    get chat() {
-      return chat;
     },
     get badgeWin() {
       return badgeWin;
@@ -121,12 +93,6 @@ function createWindows(ctx) {
       }
     },
 
-    openChat() {
-      const win = ensureChat();
-      win.show();
-      win.focus();
-    },
-
     requestBadgeRender(payload) {
       const win = ensureBadgeRenderer();
       const send = () => win.webContents.send("badge:render", payload);
@@ -135,7 +101,7 @@ function createWindows(ctx) {
     },
 
     broadcast(channel, payload) {
-      for (const win of [panel, chat]) {
+      for (const win of [panel]) {
         if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
           win.webContents.send(channel, payload);
         }

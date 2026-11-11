@@ -10,17 +10,7 @@ function registerIpc(ctx) {
     return ctx.getAccountSummary();
   });
 
-  ipcMain.handle("secrets:get", async () => {
-    const { apiKey } = await ctx.store.get("apiKey");
-    return { apiKey: apiKey ?? "" };
-  });
 
-  ipcMain.handle("secrets:set", async (_e, patch) => {
-    const clean = {};
-    if (typeof patch.apiKey === "string") clean.apiKey = patch.apiKey.trim();
-    await ctx.store.set(clean);
-    return { ok: true };
-  });
 
   // Connexion au compte Mistral : fenêtre intégrée sur console.mistral.ai,
   // le cookie de session reste dans le cookie jar chiffré de l'app.
@@ -52,40 +42,6 @@ function registerIpc(ctx) {
     return { ok: true };
   });
 
-  ipcMain.handle("chat:get", async () => {
-    const { conversation, models, defaultModel } = await ctx.store.get([
-      "conversation",
-      "models",
-      "defaultModel",
-    ]);
-    return {
-      conversation: Array.isArray(conversation) ? conversation : [],
-      models,
-      defaultModel,
-    };
-  });
-
-  ipcMain.handle("chat:save", async (_e, patch) => {
-    const clean = {};
-    if (Array.isArray(patch.conversation)) clean.conversation = patch.conversation;
-    if (typeof patch.defaultModel === "string") clean.defaultModel = patch.defaultModel;
-    await ctx.store.set(clean);
-    return { ok: true };
-  });
-
-  ipcMain.handle("chat:send", (event, payload) => {
-    ctx.streamChatTo(event.sender, payload);
-    return { ok: true };
-  });
-
-  ipcMain.handle("models:refresh", async () => {
-    const { apiKey } = await ctx.store.get("apiKey");
-    if (!apiKey) return { ok: false, error: "no-key" };
-    const r = await ctx.fetchModels(apiKey);
-    if (r.ok) await ctx.store.set({ models: r.models });
-    return r;
-  });
-
   ipcMain.handle("app:openExternal", (_e, url) => {
     if (typeof url === "string" && /^https?:\/\//.test(url)) {
       shell.openExternal(url);
@@ -94,7 +50,10 @@ function registerIpc(ctx) {
     return { ok: false, error: "bad-url" };
   });
 
-  ipcMain.handle("app:openChat", () => ctx.windows.openChat());
+  // « Ouvrir le chat » = raccourci vers chat.mistral.ai (comme Netstral)
+  ipcMain.handle("app:openChat", () =>
+    shell.openExternal("https://chat.mistral.ai/")
+  );
   ipcMain.handle("app:openPanel", (_e, view) => ctx.windows.openPanel(view ?? null));
   ipcMain.handle("app:quit", () => ctx.quit());
 

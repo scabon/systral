@@ -37,9 +37,6 @@ const alertsEnabledEl = $("alertsEnabled");
 const alertPctInput = $("alertPct");
 const notifyOnResetEl = $("notifyOnReset");
 const autostartEl = $("autostart");
-const budgetTokensInput = $("budgetTokens");
-const apiKeyInput = $("apiKey");
-const btnToggleKey = $("btnToggleKey");
 const accConnEl = $("acc-conn");
 const btnConnect = $("btn-connect");
 const authStatusEl = $("auth-status");
@@ -216,13 +213,14 @@ function render(state) {
     accResetInEl.classList.add("hidden");
   }
 
-  // Erreur de session affichée seulement si AUCUNE source compte n'est
-  // disponible.
+  // Bandeau « connectez-vous » dès qu'AUCUNE source compte n'est disponible ;
+  // avec le détail de l'erreur technique quand on en a une (style error),
+  // sinon simple invitation avec lien (style hint). Porté de Netstral c1a9e27.
   const hasAccountSource = b?.mode === "account";
   const err = hasAccountSource
     ? null
     : acc.consoleCreditsError ?? acc.accountBudgetError ?? acc.subscriptionPlanError ?? null;
-  if (err) {
+  if (!hasAccountSource) {
     accErrorEl.innerHTML = "";
     const link = Object.assign(document.createElement("a"), {
       href: "https://console.mistral.ai/",
@@ -232,11 +230,12 @@ function render(state) {
       e.preventDefault();
       api.openExternal(link.href);
     });
-    const parts = t("session_error_connect", { err, link: "" }).split("{link}");
+    const key = err ? "session_error_connect" : "session_connect_hint";
+    const parts = t(key, { err: err ?? "", link: "" }).split("{link}");
     accErrorEl.append(parts[0], link, parts[1] ?? "");
-    accErrorEl.classList.remove("hidden");
+    accErrorEl.className = err ? "error" : "hint";
   } else {
-    accErrorEl.classList.add("hidden");
+    accErrorEl.className = "error hidden";
   }
 
   // --- Usage local ---
@@ -251,7 +250,6 @@ function render(state) {
   alertPctInput.value = s.alertPct ?? 90;
   notifyOnResetEl.checked = s.notifyOnReset !== false;
   autostartEl.checked = s.autostart === true;
-  budgetTokensInput.value = s.monthlyBudgetTokens ?? "";
 }
 
 async function load() {
@@ -264,10 +262,6 @@ async function load() {
     buildAbout();
     SystralI18n.applyTheme(state.settings?.theme ?? "system");
     document.documentElement.lang = state.lang ?? "fr";
-    if (apiKeyInput.value === "") {
-      const secrets = await api.getSecrets();
-      apiKeyInput.value = secrets.apiKey ?? "";
-    }
     render(state);
   } catch (err) {
     consoDetailEl.textContent = `${t("err_prefix")} ${err.message}`;
@@ -304,27 +298,6 @@ autostartEl.addEventListener("change", () =>
   saveSettings({ autostart: autostartEl.checked })
 );
 
-let budgetTimer = null;
-budgetTokensInput.addEventListener("input", () => {
-  clearTimeout(budgetTimer);
-  budgetTimer = setTimeout(() => {
-    const raw = budgetTokensInput.value.trim();
-    const v = raw === "" ? null : Math.max(0, Math.floor(Number(raw) || 0));
-    saveSettings({ monthlyBudgetTokens: v || null });
-  }, 400);
-});
-
-let keyTimer = null;
-apiKeyInput.addEventListener("input", () => {
-  clearTimeout(keyTimer);
-  keyTimer = setTimeout(() => {
-    api.setSecrets({ apiKey: apiKeyInput.value.trim() });
-  }, 400);
-});
-btnToggleKey.addEventListener("click", () => {
-  apiKeyInput.type = apiKeyInput.type === "password" ? "text" : "password";
-});
-
 // Connexion au compte Mistral : fenêtre intégrée, le cookie reste dans le
 // cookie jar chiffré de l'app (rien à copier-coller).
 btnConnect.addEventListener("click", async () => {
@@ -354,8 +327,8 @@ document.addEventListener("click", (e) => {
   if (!menuEl.contains(e.target)) menuEl.classList.add("hidden");
 });
 
-// « Ouvrir le chat » = fenêtre de chat de l'app (pas le site web).
-btnChat.addEventListener("click", () => api.openChatWindow());
+// « Ouvrir le chat » = raccourci vers chat.mistral.ai (comme Netstral).
+btnChat.addEventListener("click", () => api.openChat());
 
 btnRefresh.addEventListener("click", async () => {
   btnRefresh.classList.add("spin");
@@ -460,7 +433,6 @@ function buildHelp() {
     return li;
   };
   links.append(
-    mkLink("https://console.mistral.ai/workspace/api-keys", "help_links_keys"),
     mkLink("https://admin.mistral.ai/subscription", "help_links_sub"),
     mkLink("https://github.com/scabon/systral", "help_links_src")
   );

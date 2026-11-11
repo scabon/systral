@@ -15,18 +15,10 @@ contextBridge.exposeInMainWorld("systral", {
   getState: () => ipcRenderer.invoke("state:get"),
   refreshBudget: () => ipcRenderer.invoke("budget:refresh"),
 
-  getSecrets: () => ipcRenderer.invoke("secrets:get"),
-  setSecrets: (patch) => ipcRenderer.invoke("secrets:set", patch),
   saveSettings: (patch) => ipcRenderer.invoke("settings:save", patch),
   authStatus: () => ipcRenderer.invoke("auth:status"),
   authLogin: () => ipcRenderer.invoke("auth:login"),
   authLogout: () => ipcRenderer.invoke("auth:logout"),
-
-  getChatState: () => ipcRenderer.invoke("chat:get"),
-  saveChatState: (patch) => ipcRenderer.invoke("chat:save", patch),
-  sendChat: (payload) => ipcRenderer.invoke("chat:send", payload),
-  onChatEvent: (cb) => on("chat:event", cb),
-  refreshModels: () => ipcRenderer.invoke("models:refresh"),
 
   onStoreChanged: (cb) => on("store:changed", cb),
   onBadgeChanged: (cb) => on("badge:changed", cb),
@@ -34,7 +26,7 @@ contextBridge.exposeInMainWorld("systral", {
   onShowView: (cb) => on("panel:showView", cb),
 
   openExternal: (url) => ipcRenderer.invoke("app:openExternal", url),
-  openChatWindow: () => ipcRenderer.invoke("app:openChat"),
+  openChat: () => ipcRenderer.invoke("app:openChat"),
   openPanelWindow: (view) => ipcRenderer.invoke("app:openPanel", view),
   quit: () => ipcRenderer.invoke("app:quit"),
 
