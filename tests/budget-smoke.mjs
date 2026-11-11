@@ -10,6 +10,7 @@ const {
   fetchSubscriptionPlan,
   refreshAccount,
   cookiesToHeader,
+  pickSessionCookies,
   CREDITS_URL,
   BUDGET_URL,
 } = pkg;
@@ -37,6 +38,18 @@ check(
   ]) === "ory_session_abc=xyz; csrf=t=o"
 );
 check("cookiesToHeader vide", cookiesToHeader([]) === "" && cookiesToHeader(null) === "");
+
+// piège __cf_bm : posé sur .mistral.ai dès la 1re réponse, même sans session
+check(
+  "pickSessionCookies ignore __cf_bm et ne garde que ory_session_*",
+  pickSessionCookies([
+    { name: "__cf_bm", value: "abc" },
+    { name: "ory_session_mistral", value: "xyz" },
+    { name: "csrf", value: "1" },
+  ]).length === 1 &&
+    pickSessionCookies([{ name: "__cf_bm", value: "abc" }]).length === 0 &&
+    pickSessionCookies(null).length === 0
+);
 
 // --- crédits PAYG ---
 {

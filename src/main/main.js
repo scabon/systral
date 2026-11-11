@@ -343,6 +343,21 @@ async function runSmoke() {
       "budget vibe_budget + cookie header",
       r.ok && r.accountBudget.vibe.usage_percentage === 42 && calls[0].opts.headers.Cookie === "ory_session_x=1"
     );
+
+    // piège __cf_bm : posé sur .mistral.ai dès la 1re réponse, même sans
+    // session — la détection de connexion ne doit retenir que ory_session_*
+    const { session } = require("electron");
+    const ses = session.fromPartition("systral-smoke"); // partition mémoire, jetable
+    await ses.cookies.set({ url: auth.TARGET_URL, name: "__cf_bm", value: "x", domain: ".mistral.ai" });
+    const c1 = await ses.cookies.get({ url: auth.TARGET_URL });
+    check("__cf_bm seul -> non connecté", budget.pickSessionCookies(c1).length === 0);
+    await ses.cookies.set({ url: auth.TARGET_URL, name: "ory_session_test", value: "y", domain: ".mistral.ai" });
+    const c2 = await ses.cookies.get({ url: auth.TARGET_URL });
+    check(
+      "ory_session_* -> connecté + header",
+      budget.pickSessionCookies(c2).length === 1 &&
+        budget.cookiesToHeader(budget.pickSessionCookies(c2)) === "ory_session_test=y"
+    );
   } catch (err) {
     check("smoke exception", false, String(err));
   }
@@ -351,10 +366,11 @@ async function runSmoke() {
   app.exit(pass ? 0 : 1);
 }
 
-// single instance : une seule app systray à la fois
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
-  app.quit();
-} else {
-  // rien : le whenReady ci-dessus s'exécute dans l'instance primaire
+// single instance : une seule app systray à la fois (pas en mode --smoke :
+// le self-check doit pouvoir tourner même si l'app est déjà lancée)
+if (!SMOKE) {
+  const gotLock = app.requestSingleInstanceLock();
+  if (!gotLock) {
+    app.quit();
+  }
 }

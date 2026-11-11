@@ -27,6 +27,17 @@ function safePreview(data) {
   }
 }
 
+// Ne garde que les cookies de session Ory (ory_session_*). Piège : le
+// domaine .mistral.ai pose d'autres cookies dès la première réponse (ex.
+// __cf_bm de Cloudflare, même sur une 302 de login) — s'en servir pour
+// détecter la connexion ou construire le header ferait croire à une session
+// valide (et le BFF renverrait 401).
+function pickSessionCookies(cookies) {
+  return (cookies ?? []).filter(
+    (c) => c && typeof c.name === "string" && /^ory_session/.test(c.name)
+  );
+}
+
 // Construit un header Cookie à partir d'une liste de cookies Electron
 // ({name, value}[]) — ex. ceux lus via ses.cookies.get({url}). Pur.
 function cookiesToHeader(cookies) {
@@ -207,6 +218,7 @@ module.exports = {
   CREDITS_URL,
   BUDGET_URL,
   cookiesToHeader,
+  pickSessionCookies,
   fetchJsonWithCookie,
   fetchConsoleCredits,
   fetchAccountBudget,

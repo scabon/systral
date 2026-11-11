@@ -16,7 +16,7 @@
 
 const path = require("node:path");
 const { BrowserWindow, session } = require("electron");
-const { cookiesToHeader } = require("./budget.js");
+const { cookiesToHeader, pickSessionCookies } = require("./budget.js");
 
 const MISTRAL_PARTITION = "persist:mistral";
 const LOGIN_URL = "https://console.mistral.ai/";
@@ -28,14 +28,21 @@ function getSes() {
   return session.fromPartition(MISTRAL_PARTITION);
 }
 
-// Header Cookie complet tel qu'un navigateur l'enverrait à TARGET_URL.
-async function getCookieHeader() {
+// Uniquement les cookies de session Ory (ory_session_*) : les autres cookies
+// du domaine (.mistral.ai pose __cf_bm dès la première réponse, même sans
+// session) ne doivent pas faire croire à une connexion valide.
+async function getSessionCookies() {
   const cookies = await getSes().cookies.get({ url: TARGET_URL });
-  return cookiesToHeader(cookies);
+  return pickSessionCookies(cookies);
+}
+
+// Header Cookie envoyé au BFF de facturation.
+async function getCookieHeader() {
+  return cookiesToHeader(await getSessionCookies());
 }
 
 async function isConnected() {
-  return (await getCookieHeader()) !== "";
+  return (await getSessionCookies()).length > 0;
 }
 
 // Ouvre la fenêtre de connexion et résout true quand le cookie de session
