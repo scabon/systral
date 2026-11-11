@@ -18,6 +18,7 @@ const badgeCore = require("../shared/badge-core.js");
 const { createStore } = require("./store.js");
 const mistral = require("./mistral.js");
 const budget = require("./budget.js");
+const auth = require("./auth.js");
 const { createWindows } = require("./windows.js");
 const { createTray } = require("./tray.js");
 const { registerIpc } = require("./ipc.js");
@@ -32,6 +33,7 @@ const ctx = {
   store: null,
   windows: null,
   tray: null,
+  auth,
   tFor,
 };
 
@@ -83,6 +85,7 @@ async function getState() {
     version: app.getVersion(),
     lang: resolveLangFor(settings),
     badge,
+    accountConnected: await auth.isConnected().catch(() => false),
     settings: {
       warnPct: settings.warnPct,
       dangerPct: settings.dangerPct,
@@ -168,9 +171,22 @@ async function updateBadge() {
 // ---------- conso réelle du compte ----------
 
 async function refreshBudgetAndBadge() {
-  const { sessionCookie, apiKey } = await ctx.store.get(["sessionCookie", "apiKey"]);
-  await budget.refreshAccount({ store: ctx.store, cookie: sessionCookie || null });
-  // plan via la clé API standard si le cookie n'a rien donné
+  const { apiKey } = await ctx.store.get("apiKey");
+  // Cookie de session lu dans le cookie jar de l'app (fenêtre de connexion
+  // intégrée) — jamais stocké dans notre store JSON. Non connecté = on
+  // saute les appels compte sans erreur affichée (le panneau propose le
+  // bouton « Se connecter »).
+  const cookie = await auth.getCookieHeader().catch(() => "");
+  if (cookie) {
+    await budget.refreshAccount({ store: ctx.store, cookie });
+  } else {
+    await ctx.store.set({
+      consoleCreditsError: null,
+      accountBudgetError: null,
+      subscriptionPlanError: null,
+    });
+  }
+  // plan via la clé API standard si la session n'a rien donné
   const { subscriptionPlan } = await ctx.store.get("subscriptionPlan");
   if (!subscriptionPlan?.plan && apiKey) {
     const r = await mistral.fetchPlanWithApiKey({ apiKey });

@@ -40,8 +40,9 @@ const autostartEl = $("autostart");
 const budgetTokensInput = $("budgetTokens");
 const apiKeyInput = $("apiKey");
 const btnToggleKey = $("btnToggleKey");
-const sessionCookieInput = $("sessionCookie");
-const btnToggleCookie = $("btnToggleCookie");
+const accConnEl = $("acc-conn");
+const btnConnect = $("btn-connect");
+const authStatusEl = $("auth-status");
 
 const btnMenu = $("btn-menu");
 const menuEl = $("menu");
@@ -182,6 +183,9 @@ function render(state) {
   document.querySelector("section.local").classList.toggle("hidden", b?.mode === "account");
 
   const acc = state.account ?? {};
+  accConnEl.textContent = state.accountConnected ? t("account_connected") : t("account_not_connected");
+  accConnEl.dataset.connected = state.accountConnected ? "1" : "0";
+  btnConnect.textContent = state.accountConnected ? t("account_disconnect") : t("account_connect");
   const plan = acc.subscriptionPlan;
   if (plan?.plan) {
     const label = t(`plan_${plan.plan}`);
@@ -260,10 +264,9 @@ async function load() {
     buildAbout();
     SystralI18n.applyTheme(state.settings?.theme ?? "system");
     document.documentElement.lang = state.lang ?? "fr";
-    if (apiKeyInput.value === "" || sessionCookieInput.value === "") {
+    if (apiKeyInput.value === "") {
       const secrets = await api.getSecrets();
-      if (apiKeyInput.value === "") apiKeyInput.value = secrets.apiKey ?? "";
-      if (sessionCookieInput.value === "") sessionCookieInput.value = secrets.sessionCookie ?? "";
+      apiKeyInput.value = secrets.apiKey ?? "";
     }
     render(state);
   } catch (err) {
@@ -322,15 +325,23 @@ btnToggleKey.addEventListener("click", () => {
   apiKeyInput.type = apiKeyInput.type === "password" ? "text" : "password";
 });
 
-let cookieTimer = null;
-sessionCookieInput.addEventListener("input", () => {
-  clearTimeout(cookieTimer);
-  cookieTimer = setTimeout(() => {
-    api.setSecrets({ sessionCookie: sessionCookieInput.value.trim() });
-  }, 400);
-});
-btnToggleCookie.addEventListener("click", () => {
-  sessionCookieInput.type = sessionCookieInput.type === "password" ? "text" : "password";
+// Connexion au compte Mistral : fenêtre intégrée, le cookie reste dans le
+// cookie jar chiffré de l'app (rien à copier-coller).
+btnConnect.addEventListener("click", async () => {
+  const connected = accConnEl.dataset.connected === "1";
+  authStatusEl.textContent = connected ? t("auth_logged_out") : t("auth_login_hint");
+  btnConnect.disabled = true;
+  try {
+    const r = connected ? await api.authLogout() : await api.authLogin();
+    authStatusEl.textContent = connected
+      ? t("auth_logged_out")
+      : r.ok
+        ? t("auth_login_done")
+        : t("auth_login_timeout");
+  } finally {
+    btnConnect.disabled = false;
+    await load();
+  }
 });
 
 // ---------- Header / menu ----------

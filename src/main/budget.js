@@ -27,6 +27,15 @@ function safePreview(data) {
   }
 }
 
+// Construit un header Cookie à partir d'une liste de cookies Electron
+// ({name, value}[]) — ex. ceux lus via ses.cookies.get({url}). Pur.
+function cookiesToHeader(cookies) {
+  return (cookies ?? [])
+    .filter((c) => c && c.name)
+    .map((c) => `${c.name}=${c.value}`)
+    .join("; ");
+}
+
 // fetch GET avec le cookie de session en header. `cookie` est la valeur
 // complète du header Cookie (ex. "ory_session_x=abc; autre=def").
 async function fetchJsonWithCookie({ fetchImpl = fetch, url, cookie }) {
@@ -197,6 +206,7 @@ async function refreshAccount({ store, fetchImpl = fetch, cookie }) {
 module.exports = {
   CREDITS_URL,
   BUDGET_URL,
+  cookiesToHeader,
   fetchJsonWithCookie,
   fetchConsoleCredits,
   fetchAccountBudget,

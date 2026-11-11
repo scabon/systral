@@ -11,16 +11,37 @@ function registerIpc(ctx) {
   });
 
   ipcMain.handle("secrets:get", async () => {
-    const { apiKey, sessionCookie } = await ctx.store.get(["apiKey", "sessionCookie"]);
-    return { apiKey: apiKey ?? "", sessionCookie: sessionCookie ?? "" };
+    const { apiKey } = await ctx.store.get("apiKey");
+    return { apiKey: apiKey ?? "" };
   });
 
   ipcMain.handle("secrets:set", async (_e, patch) => {
     const clean = {};
     if (typeof patch.apiKey === "string") clean.apiKey = patch.apiKey.trim();
-    if (typeof patch.sessionCookie === "string") clean.sessionCookie = patch.sessionCookie.trim();
     await ctx.store.set(clean);
     return { ok: true };
+  });
+
+  // Connexion au compte Mistral : fenêtre intégrée sur console.mistral.ai,
+  // le cookie de session reste dans le cookie jar chiffré de l'app.
+  ipcMain.handle("auth:status", async () => ({
+    connected: await ctx.auth.isConnected(),
+  }));
+  ipcMain.handle("auth:login", async () => {
+    const ok = await ctx.auth.login();
+    if (ok) await ctx.refreshBudgetAndBadge();
+    return { ok, connected: await ctx.auth.isConnected() };
+  });
+  ipcMain.handle("auth:logout", async () => {
+    await ctx.auth.logout();
+    await ctx.store.set({
+      consoleCredits: null,
+      accountBudget: null,
+      consoleCreditsError: null,
+      accountBudgetError: null,
+    });
+    await ctx.refreshBudgetAndBadge();
+    return { ok: true, connected: false };
   });
 
   ipcMain.handle("settings:save", async (_e, patch) => {

@@ -18,6 +18,9 @@ contextBridge.exposeInMainWorld("systral", {
   getSecrets: () => ipcRenderer.invoke("secrets:get"),
   setSecrets: (patch) => ipcRenderer.invoke("secrets:set", patch),
   saveSettings: (patch) => ipcRenderer.invoke("settings:save", patch),
+  authStatus: () => ipcRenderer.invoke("auth:status"),
+  authLogin: () => ipcRenderer.invoke("auth:login"),
+  authLogout: () => ipcRenderer.invoke("auth:logout"),
 
   getChatState: () => ipcRenderer.invoke("chat:get"),
   saveChatState: (patch) => ipcRenderer.invoke("chat:save", patch),

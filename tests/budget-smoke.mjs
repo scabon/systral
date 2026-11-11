@@ -3,14 +3,16 @@
 // vibe_budget/api_budget de billing.budget, 401 et redirect login gérés,
 // refreshAccount écrit les bonnes clés (et erreurs) dans le store.
 // Usage : node tests/budget-smoke.mjs
-import {
+import pkg from "../src/main/budget.js";
+const {
   fetchConsoleCredits,
   fetchAccountBudget,
   fetchSubscriptionPlan,
   refreshAccount,
+  cookiesToHeader,
   CREDITS_URL,
   BUDGET_URL,
-} from "../src/main/budget.js";
+} = pkg;
 import { createStore } from "../src/main/store.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +25,18 @@ const check = (name, ok, extra = "") => {
 };
 
 const COOKIE = "ory_session_abc=xyz; other=1";
+
+// --- cookiesToHeader (connexion intégrée : cookies lus dans le jar Electron) ---
+check(
+  "cookiesToHeader",
+  cookiesToHeader([
+    { name: "ory_session_abc", value: "xyz" },
+    { name: "csrf", value: "t=o" },
+    { name: "", value: "ignore" },
+    null,
+  ]) === "ory_session_abc=xyz; csrf=t=o"
+);
+check("cookiesToHeader vide", cookiesToHeader([]) === "" && cookiesToHeader(null) === "");
 
 // --- crédits PAYG ---
 {
