@@ -18,6 +18,7 @@ function baseWebPrefs() {
 function createWindows(ctx) {
   let panel = null;
   let badgeWin = null;
+  let mini = null;
 
   function ensurePanel() {
     if (panel && !panel.isDestroyed()) return panel;
@@ -62,6 +63,37 @@ function createWindows(ctx) {
     return badgeWin;
   }
 
+  // Petite fenêtre « barre des tâches » (option taskbarBadge) : affiche le %
+  // en grand et donne à l'app un bouton dans la taskbar, ce qui permet au
+  // badge natif Windows (app.setBadgeCount) de s'afficher dessus.
+  function ensureMini() {
+    if (mini && !mini.isDestroyed()) return mini;
+    mini = new BrowserWindow({
+      width: 180,
+      height: 150,
+      resizable: false,
+      minimizable: true,
+      maximizable: false,
+      fullscreenable: false,
+      show: false,
+      autoHideMenuBar: true,
+      title: "Systral",
+      backgroundColor: ctx.nativeTheme.shouldUseDarkColors ? "#1e1e1e" : "#ffffff",
+      webPreferences: baseWebPrefs(),
+    });
+    mini.loadFile(path.join(__dirname, "..", "renderer", "mini", "mini.html"));
+    mini.on("closed", () => (mini = null));
+    return mini;
+  }
+
+  function showMini() {
+    ensureMini().show();
+  }
+
+  function hideMini() {
+    if (mini && !mini.isDestroyed()) mini.hide();
+  }
+
   return {
     get panel() {
       return panel;
@@ -69,6 +101,12 @@ function createWindows(ctx) {
     get badgeWin() {
       return badgeWin;
     },
+    get mini() {
+      return mini;
+    },
+
+    showMini,
+    hideMini,
 
     openPanel(view) {
       const win = ensurePanel();
@@ -101,7 +139,7 @@ function createWindows(ctx) {
     },
 
     broadcast(channel, payload) {
-      for (const win of [panel]) {
+      for (const win of [panel, mini]) {
         if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
           win.webContents.send(channel, payload);
         }

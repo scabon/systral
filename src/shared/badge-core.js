@@ -20,6 +20,7 @@ const DEFAULT_SETTINGS = {
   alertPct: 90,
   notifyOnReset: true,
   autostart: false,
+  taskbarBadge: false, // petite fenêtre taskbar + badge natif (Windows/macOS)
 };
 
 function monthKey(date = new Date()) {

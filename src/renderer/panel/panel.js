@@ -37,6 +37,7 @@ const alertsEnabledEl = $("alertsEnabled");
 const alertPctInput = $("alertPct");
 const notifyOnResetEl = $("notifyOnReset");
 const autostartEl = $("autostart");
+const taskbarBadgeEl = $("taskbarBadge");
 const accConnEl = $("acc-conn");
 const btnConnect = $("btn-connect");
 const authStatusEl = $("auth-status");
@@ -250,6 +251,7 @@ function render(state) {
   alertPctInput.value = s.alertPct ?? 90;
   notifyOnResetEl.checked = s.notifyOnReset !== false;
   autostartEl.checked = s.autostart === true;
+  taskbarBadgeEl.checked = s.taskbarBadge === true;
 }
 
 async function load() {
@@ -296,6 +298,9 @@ notifyOnResetEl.addEventListener("change", () =>
 );
 autostartEl.addEventListener("change", () =>
   saveSettings({ autostart: autostartEl.checked })
+);
+taskbarBadgeEl.addEventListener("change", () =>
+  saveSettings({ taskbarBadge: taskbarBadgeEl.checked })
 );
 
 // Connexion au compte Mistral : fenêtre intégrée, le cookie reste dans le

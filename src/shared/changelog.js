@@ -3,6 +3,10 @@
 // Entrées au format { h: "vX.Y.Z — titre", p: "paragraphe (HTML accepté)" }.
 const SystralChangelogData = [
   {
+    h: "v0.1.2 — nouvelle icône, badge tray plus lisible, badge barre des tâches",
+    p: "Nouvelle icône (planète + fusée, pixel art) générée depuis <code>assets/icon-source.png</code>. Badge du systray : le « % » est retiré de l'icône (trop petit à 16-24 px) — le nombre seul est affiché, en disque plein coloré sur les petites tailles. Nouvelle option « Badge % sur la barre des tâches » : ouvre une petite fenêtre qui affiche le % en grand et pousse le nombre vers le badge natif de la barre des tâches (Windows).",
+  },
+  {
     h: "v0.1.1 — alignement sur Netstral : plus de chat interne ni de clé API",
     p: "Comme l'extension Netstral (nettoyée le 2026-11-11), Systral ne fait plus de chat interne : « Ouvrir le chat » renvoie vers chat.mistral.ai et aucune clé API n'est demandée. La conso réelle du compte se lit via le bouton « Se connecter » (fenêtre intégrée sur console.mistral.ai, session dans le cookie jar chiffré de l'app). Bandeau « connectez-vous » quand aucune source compte n'est lue.",
   },

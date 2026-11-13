@@ -1,6 +1,6 @@
 {
   "name": "systral",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "App systray multiplateforme (Windows/macOS/Linux) pour suivre sa consommation Mistral : badge % sur l'icône du systray, raccourci vers chat.mistral.ai, connexion compte par fenêtre intégrée.",
   "main": "src/main/main.js",
   "scripts": {
@@ -27,6 +27,7 @@
     "files": [
       "src/**/*",
       "assets/**/*",
+      "!assets/icon-source.png",
       "package.json"
     ],
     "win": {

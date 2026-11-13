@@ -94,6 +94,7 @@ async function getState() {
       alertPct: settings.alertPct ?? 90,
       notifyOnReset: settings.notifyOnReset !== false,
       autostart: settings.autostart === true,
+      taskbarBadge: settings.taskbarBadge === true,
     },
     account: {
       consoleCredits: st.consoleCredits ?? null,
@@ -161,6 +162,18 @@ async function updateBadge() {
   }
 
   ctx.tray.update(state, t);
+  // Badge natif de la barre des tâches (Windows) : un nombre sur le bouton de
+  // la mini-fenêtre (ouverte via l'option taskbarBadge). Sur macOS, le badge
+  // du dock est déjà posé par le tray (texte avec « % »).
+  if (process.platform !== "darwin") {
+    try {
+      app.setBadgeCount(
+        settings.taskbarBadge === true && state.pct != null ? state.pct : 0
+      );
+    } catch {
+      // setBadgeCount non supporté (ex. Linux sans Unity) : ignoré
+    }
+  }
   ctx.windows.broadcast("badge:changed", state);
 }
 
@@ -200,6 +213,8 @@ async function applySettingsSideEffects(settings) {
       console.error("[systral] setLoginItemSettings:", err.message);
     }
   }
+  if (settings.taskbarBadge === true) ctx.windows.showMini();
+  else ctx.windows.hideMini();
   await updateBadge();
   ctx.windows.broadcast("settings:changed", settings);
 }
@@ -267,6 +282,7 @@ app.whenReady().then(async () => {
       // linux sans .desktop, etc.
     }
   }
+  if (settings.taskbarBadge) ctx.windows.showMini();
 
   ctx.store.onChanged((changes) => {
     const keys = Object.keys(changes);
