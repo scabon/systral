@@ -267,20 +267,29 @@ function buildOsMenus(settings) {
       .slice(1)
       .filter((a) => a.startsWith("--") && !a.startsWith("--systral-action="));
     const baseArgs = process.defaultApp ? [app.getAppPath(), ...extraFlags] : [...extraFlags];
-    app.setJumpList([
-      {
-        type: "tasks",
-        items: items
-          .filter((i) => i.action)
-          .map((i) => ({
-            type: "task",
-            title: i.label,
-            program: process.execPath,
-            args: [...baseArgs, `--systral-action=${i.action}`],
-            icon: ICON_PATH, // .ico obligatoire ici (PNG ignoré par la jump list)
-          })),
-      },
-    ]);
+    // Note : sur Windows 11 récent (24H2) avec Chromium récent, setJumpList ne
+    // persiste plus rien (vérifié : aucun CustomDestinations écrit, même exe
+    // packagé + appel avant fenêtre + quit propre) — le clic droit peut alors
+    // montrer la jump list de secours de l'exe hôte (electron.exe en dev).
+    // On pose quand même la liste : elle est servie là où le shell l'honore.
+    try {
+      app.setJumpList([
+        {
+          type: "tasks",
+          items: items
+            .filter((i) => i.action)
+            .map((i) => ({
+              type: "task",
+              title: i.label,
+              program: process.execPath,
+              args: [...baseArgs, `--systral-action=${i.action}`],
+              icon: ICON_PATH, // .ico (PNG ignoré par la jump list)
+            })),
+        },
+      ]);
+    } catch {
+      // setJumpList indisponible : ignoré
+    }
   } else if (process.platform === "darwin" && app.dock) {
     app.dock.setMenu(
       Menu.buildFromTemplate(
