@@ -26,7 +26,6 @@ check("en account_connect", ten("account_connect") === "Sign in");
 check("fr auth_login_done présent", tfr("auth_login_done").includes("Connecté"));
 check("fr interpolation", tfr("ago_min", { n: 5 }) === "il y a 5 min");
 check("en interpolation", ten("reset_in_days", { n: 3 }) === "in 3 days");
-check("fr tray_line", tfr("tray_line", { pct: 42, label: "plan Vibe" }) === "42 % — plan Vibe");
 check("clé inconnue -> clé", tfr("nope") === "nope");
 check(
   "parité fr/en",

@@ -20,7 +20,7 @@ const DEFAULT_SETTINGS = {
   alertPct: 90,
   notifyOnReset: true,
   autostart: false,
-  taskbarBadge: false, // petite fenêtre taskbar + badge natif (Windows/macOS)
+  taskbarBadge: true, // badge natif taskbar/dock (Windows/macOS), activé par défaut
 };
 
 function monthKey(date = new Date()) {
@@ -74,7 +74,7 @@ function pickBudgetRecord(consoleCredits, accountBudget, now = Date.now(), ttlMs
   return null;
 }
 
-// État du badge, partagé entre l'icône du systray et le panneau :
+// État du badge, partagé entre le badge natif (taskbar/dock) et la fenêtre :
 // même source prioritaire, même % et même couleur.
 function computeBadgeState({ settings, consoleCredits, accountBudget, usage, now = Date.now() }) {
   const s = { ...DEFAULT_SETTINGS, ...(settings ?? {}) };

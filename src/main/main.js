@@ -1,10 +1,11 @@
 // Systral - process main Electron.
-// App systray multiplateforme : icône tray badgée (% conso), menu,
-// fenêtre panneau (conso/réglages) et fenêtre chat streaming avec Mistral.
+// App fenêtre multiplateforme : fenêtre panneau (conso/réglages) ouverte au
+// démarrage + badge natif de la barre des tâches (Windows : nombre via
+// app.setBadgeCount ; macOS : texte sur le dock). Plus de systray.
 // BYOK : la clé API (et l'éventuel cookie de session) ne sortent jamais
 // de la machine (store JSON en userData, droits 600).
 //
-//   npm start          lance l'app
+//   npm start          lance l'app (fenêtre ouverte)
 //   npm run smoke      electron . --smoke : auto-vérification sans GUI
 //   npm test           tests Node des modules purs (voir tests/)
 
@@ -19,7 +20,6 @@ const { createStore } = require("./store.js");
 const budget = require("./budget.js");
 const auth = require("./auth.js");
 const { createWindows } = require("./windows.js");
-const { createTray } = require("./tray.js");
 const { registerIpc } = require("./ipc.js");
 
 const SMOKE = process.argv.includes("--smoke");
@@ -32,9 +32,7 @@ const ctx = {
   nativeTheme,
   store: null,
   windows: null,
-  tray: null,
   auth,
-  tFor,
 };
 
 function tFor(settings) {
@@ -94,7 +92,7 @@ async function getState() {
       alertPct: settings.alertPct ?? 90,
       notifyOnReset: settings.notifyOnReset !== false,
       autostart: settings.autostart === true,
-      taskbarBadge: settings.taskbarBadge === true,
+      taskbarBadge: settings.taskbarBadge !== false,
     },
     account: {
       consoleCredits: st.consoleCredits ?? null,
@@ -122,15 +120,10 @@ async function getAccountSummary() {
 
 // ---------- badge + notifications ----------
 
-let lastBadgeState = null;
-let lastT = null;
-
 async function updateBadge() {
   const settings = await getSettings();
   const state = await getBadgeState();
   const t = tFor(settings);
-  lastBadgeState = state;
-  lastT = t;
 
   const { alertState, resetNotif } = await ctx.store.get(["alertState", "resetNotif"]);
   const a = badgeCore.checkAlert(state, settings, alertState);
@@ -161,15 +154,15 @@ async function updateBadge() {
     n.show();
   }
 
-  ctx.tray.update(state, t);
-  // Badge natif de la barre des tâches (Windows) : un nombre sur le bouton de
-  // la mini-fenêtre (ouverte via l'option taskbarBadge). Sur macOS, le badge
-  // du dock est déjà posé par le tray (texte avec « % »).
-  if (process.platform !== "darwin") {
+  // Badge natif : macOS -> texte « 42 % » sur l'icône du dock ; Windows ->
+  // nombre sur le bouton de la fenêtre dans la barre des tâches (mécanisme
+  // « X notifications » de Teams/Outlook : lisible jusqu'à 99, « 99+ » après).
+  const showBadge = settings.taskbarBadge !== false && state.pct != null;
+  if (process.platform === "darwin" && app.dock) {
+    app.dock.setBadge(showBadge ? `${state.pct}%` : "");
+  } else {
     try {
-      app.setBadgeCount(
-        settings.taskbarBadge === true && state.pct != null ? state.pct : 0
-      );
+      app.setBadgeCount(showBadge ? state.pct : 0);
     } catch {
       // setBadgeCount non supporté (ex. Linux sans Unity) : ignoré
     }
@@ -213,8 +206,6 @@ async function applySettingsSideEffects(settings) {
       console.error("[systral] setLoginItemSettings:", err.message);
     }
   }
-  if (settings.taskbarBadge === true) ctx.windows.showMini();
-  else ctx.windows.hideMini();
   await updateBadge();
   ctx.windows.broadcast("settings:changed", settings);
 }
@@ -231,7 +222,9 @@ app.on("second-instance", () => {
 });
 
 app.on("window-all-closed", () => {
-  // app systray : on ne quitte pas quand les fenêtres se ferment
+  // app fenêtre classique : fermer la dernière fenêtre quitte l'app
+  // (la croix réduit la fenêtre dans la taskbar, elle ne la ferme pas)
+  app.quit();
 });
 
 app.on("activate", () => {
@@ -247,26 +240,11 @@ app.whenReady().then(async () => {
   const storePath = path.join(app.getPath("userData"), "systral-store.json");
   ctx.store = createStore(storePath);
   ctx.windows = createWindows(ctx);
-  ctx.tray = createTray({
-    windows: ctx.windows,
-    tFor,
-    actions: {
-      // « Ouvrir le chat » = raccourci vers chat.mistral.ai (comme Netstral)
-      openChat: () => require("electron").shell.openExternal("https://chat.mistral.ai/"),
-      openPanel: (view) => ctx.windows.openPanel(view ?? null),
-      togglePanel: () => ctx.windows.togglePanel(),
-      refresh: () => refreshBudgetAndBadge().catch((e) => console.error(e)),
-      quit,
-    },
-  });
 
   ctx.getState = getState;
   ctx.getAccountSummary = getAccountSummary;
   ctx.refreshBudgetAndBadge = refreshBudgetAndBadge;
   ctx.applySettingsSideEffects = applySettingsSideEffects;
-  ctx.onBadgeReady = () => {
-    if (lastBadgeState && lastT) ctx.tray.requestRender(lastBadgeState, lastT);
-  };
   ctx.quit = quit;
 
   registerIpc(ctx);
@@ -282,7 +260,8 @@ app.whenReady().then(async () => {
       // linux sans .desktop, etc.
     }
   }
-  if (settings.taskbarBadge) ctx.windows.showMini();
+  // App fenêtre : le panneau s'ouvre directement au démarrage.
+  ctx.windows.openPanel();
 
   ctx.store.onChanged((changes) => {
     const keys = Object.keys(changes);
@@ -447,7 +426,7 @@ async function runProbe() {
   app.exit(0);
 }
 
-// single instance : une seule app systray à la fois (pas en mode --smoke/--probe :
+// single instance : une seule instance de l'app à la fois (pas en mode --smoke/--probe :
 // les self-checks doivent pouvoir tourner même si l'app est déjà lancée)
 if (!SMOKE && !PROBE) {
   const gotLock = app.requestSingleInstanceLock();

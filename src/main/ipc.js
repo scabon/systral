@@ -58,10 +58,6 @@ function registerIpc(ctx) {
   );
   ipcMain.handle("app:openPanel", (_e, view) => ctx.windows.openPanel(view ?? null));
   ipcMain.handle("app:quit", () => ctx.quit());
-
-  // fenêtre cachée de rendu du badge
-  ipcMain.on("badge:ready", () => ctx.onBadgeReady());
-  ipcMain.on("badge:images", (_e, images) => ctx.tray.onBadgeImages(images));
 }
 
 module.exports = { registerIpc };

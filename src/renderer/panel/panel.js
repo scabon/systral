@@ -1,5 +1,5 @@
-// Systral - panneau (équivalent de la pop-up de Netstral) : conso (même %
-// que le badge de l'icône du systray), infos compte, projection, réglages
+// Systral - fenêtre de l'app (équivalent de la pop-up de Netstral) : conso
+// (même % que le badge natif taskbar/dock), infos compte, projection, réglages
 // (langue/thème/alertes/clés/budget/autostart) et vues aide/changelog/about.
 // Toute la logique métier vit côté main ; ici seulement du rendu + IPC.
 
@@ -49,6 +49,7 @@ const btnRefresh = $("btn-refresh");
 const btnSettings = $("btn-settings");
 const btnHelp = $("btn-help");
 const btnChangelog = $("btn-changelog");
+const btnQuit = $("btn-quit");
 const btnAbout = $("btn-about");
 
 const fmtEUR = (n, cur = "EUR") =>
@@ -362,6 +363,7 @@ document.querySelectorAll('a[href^="http"]').forEach((a) => {
 api.onStoreChanged(() => load());
 api.onBadgeChanged(() => load());
 api.onShowView((view) => showView(view));
+btnQuit.addEventListener("click", () => api.quit());
 
 // ---------- Navigation entre les vues ----------
 

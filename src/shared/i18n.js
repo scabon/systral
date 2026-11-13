@@ -11,7 +11,6 @@ const I18N_MESSAGES = {
     menu_openChat: "Ouvrir le chat",
     menu_panel: "Panneau",
     menu_quit: "Quitter",
-    tray_line: "{pct} % — {label}",
     menu_refresh: "Actualiser la conso",
     menu_changelog: "Changelog",
     menu_about: "À propos",
@@ -86,18 +85,18 @@ const I18N_MESSAGES = {
     set_alert_pct_label: "Me notifier à (%)",
     set_notify_reset: "Me notifier à la réinitialisation du quota",
     set_autostart: "Lancer au démarrage",
-    set_taskbar_badge: "Badge % sur la barre des tâches (bouton, fenêtre réduite)",
+    set_taskbar_badge: "Afficher le % sur la barre des tâches (badge natif)",
     notif_reset_title: "Systral — quota réinitialisé",
     notif_reset_body: "Nouveau cycle de facturation : la consommation repart de 0.",
     // aide (contenu de la vue Aide)
     help_lead:
-      "Suivez votre consommation Mistral (badge sur l'icône du systray) et ouvrez chat.mistral.ai en un clic.",
+      "Suivez votre consommation Mistral (fenêtre + badge % sur la barre des tâches) et ouvrez chat.mistral.ai en un clic.",
     help_byok_h: "Aucune clé API requise",
     help_byok_p:
       "Systral n'appelle jamais l'API Mistral : le chat se fait sur chat.mistral.ai. L'app lit la facturation avec la session du compte (bouton « Se connecter ») ; aucune donnée ne transite par un serveur intermédiaire.",
     help_usage_h: "Consommation du compte",
     help_usage_p:
-      "Via le bouton « Se connecter », l'app ouvre console.mistral.ai dans une fenêtre intégrée : aucun mot de passe ni cookie à copier, la session reste dans le cookie jar chiffré de l'app. Elle lit alors la consommation réelle du compte et l'affiche sur l'icône du systray et dans le panneau. Sans connexion, aucune donnée de compte n'est disponible.",
+      "Via le bouton « Se connecter », l'app ouvre console.mistral.ai dans une fenêtre intégrée : aucun mot de passe ni cookie à copier, la session reste dans le cookie jar chiffré de l'app. Elle lit alors la consommation réelle du compte et l'affiche sur la barre des tâches (badge natif) et dans la fenêtre. Sans connexion, aucune donnée de compte n'est disponible.",
     help_links_h: "Liens",
     help_links_sub: "Abonnement (admin.mistral.ai)",
     help_links_src: "Code source (GitHub scabon/systral)",
@@ -106,7 +105,7 @@ const I18N_MESSAGES = {
       "Projet personnel de la famille Cabon14 — compagnon desktop de Monstral (WearOS) et de Netstral (extension navigateur). Windows/macOS/Linux via Electron. Non publié sur les stores à ce stade.",
     // à propos (vue À propos, style wagonBAR : site / support / dons)
     about_tagline:
-      "Application systray pour suivre sa consommation Mistral, avec un badge sur l'icône du tray et un raccourci vers chat.mistral.ai.",
+      "Application fenêtre pour suivre sa consommation Mistral : badge % sur la barre des tâches (natif) et raccourci vers chat.mistral.ai.",
     about_note:
       "Projet personnel, non affilié à Mistral. Vos données restent sur votre machine.",
     made_by: "Créé par :",
@@ -122,7 +121,6 @@ const I18N_MESSAGES = {
     menu_openChat: "Open chat",
     menu_panel: "Panel",
     menu_quit: "Quit",
-    tray_line: "{pct}% — {label}",
     menu_refresh: "Refresh usage",
     menu_changelog: "Changelog",
     menu_about: "About",
@@ -196,17 +194,17 @@ const I18N_MESSAGES = {
     set_alert_pct_label: "Notify me at (%)",
     set_notify_reset: "Notify me when the quota resets",
     set_autostart: "Launch at login",
-    set_taskbar_badge: "% badge on the taskbar button (window minimized)",
+    set_taskbar_badge: "Show % on the taskbar (native badge)",
     notif_reset_title: "Systral — quota reset",
     notif_reset_body: "New billing cycle: usage is back to 0.",
     help_lead:
-      "Track your Mistral usage (badge on the tray icon) and open chat.mistral.ai in one click.",
+      "Track your Mistral usage (window + % badge on the taskbar) and open chat.mistral.ai in one click.",
     help_byok_h: "No API key needed",
     help_byok_p:
       "Systral never calls the Mistral API: chat happens on chat.mistral.ai. The app reads billing through the account session (\"Sign in\" button); no data goes through any intermediary server.",
     help_usage_h: "Account usage",
     help_usage_p:
-      "With the \"Sign in\" button, the app opens console.mistral.ai in an embedded window: no password or cookie to paste, the session stays in the app's encrypted cookie jar. It then reads the account's real usage and shows it on the tray icon and in the panel. Without sign-in, no account data is available.",
+      "With the \"Sign in\" button, the app opens console.mistral.ai in an embedded window: no password or cookie to paste, the session stays in the app's encrypted cookie jar. It then reads the account's real usage and shows it on the taskbar (native badge) and in the window. Without sign-in, no account data is available.",
     help_links_h: "Links",
     help_links_sub: "Subscription (admin.mistral.ai)",
     help_links_src: "Source code (GitHub scabon/systral)",
@@ -214,7 +212,7 @@ const I18N_MESSAGES = {
     help_project_p:
       "Cabon14 family personal project — desktop companion of Monstral (WearOS) and Netstral (browser extension). Windows/macOS/Linux via Electron. Not published on stores yet.",
     about_tagline:
-      "System tray app to track your Mistral usage, with a badge on the tray icon and a shortcut to chat.mistral.ai.",
+      "Windowed app to track your Mistral usage, with a % badge on the taskbar (native) and a shortcut to chat.mistral.ai.",
     about_note:
       "Personal project, not affiliated with Mistral. Your data stays on your machine.",
     made_by: "Made by:",

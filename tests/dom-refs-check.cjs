@@ -43,7 +43,7 @@ for (const [js, html] of [
   }
 }
 
-// main.js / tray.js / ipc.js : cohérence des canaux IPC preload <-> ipc.js
+// preload.js / ipc.js : cohérence des canaux IPC preload <-> main
 const preload = fs.readFileSync(path.join(root, "src/preload.js"), "utf8");
 const ipc = fs.readFileSync(path.join(root, "src/main/ipc.js"), "utf8");
 const channels = new Set();
@@ -52,10 +52,7 @@ for (const m of ipc.matchAll(/ipcMain\.(?:handle|on)\("([a-z:-]+)"/g)) channels.
 for (const ch of channels) {
   const inPreload = preload.includes(`"${ch}"`);
   const inIpc = ipc.includes(`"${ch}"`);
-  // badge:render est envoyé par main (tray) -> écouté par preload ; badge:ready/images envoyés par preload -> écoutés par ipc
   if (!inPreload && !inIpc) fail(`canal IPC "${ch}" orphelin`);
-  if (ch.startsWith("badge:") && ch !== "badge:render" && !inIpc) fail(`canal ${ch} non géré côté main`);
-  if (ch === "badge:render" && !preload.includes(`on("badge:render"`)) fail("badge:render non écouté côté preload");
 }
 
 if (failures) {

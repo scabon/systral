@@ -29,9 +29,4 @@ contextBridge.exposeInMainWorld("systral", {
   openChat: () => ipcRenderer.invoke("app:openChat"),
   openPanelWindow: (view) => ipcRenderer.invoke("app:openPanel", view),
   quit: () => ipcRenderer.invoke("app:quit"),
-
-  // fenêtre cachée de rendu du badge
-  badgeReady: () => ipcRenderer.send("badge:ready"),
-  sendBadgeImages: (images) => ipcRenderer.send("badge:images", images),
-  onBadgeRender: (cb) => on("badge:render", cb),
 });
