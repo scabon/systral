@@ -279,3 +279,26 @@ for (const size of [16, 32, 48, 128, 256]) {
   writeFileSync(out, srcPng ? rasterize(srcPng, size) : draw(size));
   console.log(`wrote ${out}`);
 }
+
+// icon.ico (entrée 256 px en PNG embarqué — ICO moderne, valide depuis Vista) :
+// sert pour la jump list Windows (les entrées PNG y sont ignorées) et pour
+// electron-builder (win.icon préfère un .ico).
+{
+  const png = readFileSync(join(OUT_DIR, "icon-256.png"));
+  const ico = Buffer.alloc(22 + png.length);
+  ico.writeUInt16LE(0, 0); // reserved
+  ico.writeUInt16LE(1, 2); // type = icon
+  ico.writeUInt16LE(1, 4); // count
+  ico[6] = 0; // width 256 -> 0
+  ico[7] = 0; // height 256 -> 0
+  ico[8] = 0; // colors
+  ico[9] = 0; // reserved
+  ico.writeUInt16LE(1, 10); // planes
+  ico.writeUInt16LE(32, 12); // bitcount
+  ico.writeUInt32LE(png.length, 14); // bytesInRes
+  ico.writeUInt32LE(22, 18); // imageOffset
+  png.copy(ico, 22);
+  const out = join(OUT_DIR, "icon.ico");
+  writeFileSync(out, ico);
+  console.log(`wrote ${out}`);
+}

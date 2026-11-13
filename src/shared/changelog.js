@@ -4,7 +4,7 @@
 const SystralChangelogData = [
   {
     h: "v0.2.1 — menu clic droit sur l'icône de la barre des tâches, icône 256 px",
-    p: "Clic droit sur l'icône de la barre des tâches (jump list Windows) ou du dock (macOS) : Ouvrir le chat, <b>Actualiser</b>, Fenêtre, Réglages, Aide, Changelog, À propos (mêmes entrées que le menu ⋮ de la fenêtre, « Actualiser » en plus, sans Quitter). L'icône de l'app passe en 256 px pour le build Windows (en dev, la barre des tâches garde l'icône d'electron.exe —inévitable tant qu'on lance `electron .`). AppUserModelID fixé (`com.cabon14.systral`) pour un groupement propre. Refresh auto toutes les 30 min.",
+    p: "Clic droit sur l'icône de la barre des tâches (jump list Windows) ou du dock (macOS) : Ouvrir le chat, <b>Actualiser</b>, Fenêtre, Réglages, Aide, Changelog, À propos (mêmes entrées que le menu ⋮ de la fenêtre, « Actualiser » en plus, sans Quitter). En dev, les entrées de la jump list passent le chemin absolu de l'app (`app.getAppPath()`) — un « . » relatif ouvrait la fenêtre par défaut d'Electron — et leur icône est un vrai <code>.ico</code> (généré par <code>npm run icons</code>). L'icône de l'app passe en 256 px pour le build Windows. AppUserModelID fixé (`com.cabon14.systral`) pour un groupement propre. Refresh auto toutes les 30 min.",
   },
   {
     h: "v0.2.0 — app fenêtre native : le systray est viré",

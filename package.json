@@ -32,7 +32,7 @@
     ],
     "win": {
       "target": ["nsis"],
-      "icon": "assets/icons/icon-256.png"
+      "icon": "assets/icons/icon.ico"
     },
     "nsis": {
       "oneClick": false,

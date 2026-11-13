@@ -29,7 +29,7 @@ const { registerIpc } = require("./ipc.js");
 const SMOKE = process.argv.includes("--smoke");
 const PROBE = process.argv.includes("--probe");
 
-const ICON_PATH = path.join(__dirname, "..", "..", "assets", "icons", "icon-256.png");
+const ICON_PATH = path.join(__dirname, "..", "..", "assets", "icons", "icon.ico");
 
 // ---------- contexte partagé ----------
 
@@ -260,9 +260,13 @@ function buildOsMenus(settings) {
     { label: t("menu_about"), action: "about" },
   ];
   if (process.platform === "win32") {
-    const baseArgs = process.argv
+    // En dev (electron.exe <app>), il faut passer le chemin ABSOLU de l'app :
+    // un "." relatif ne résout plus depuis le cwd de la jump list et Electron
+    // ouvrirait sa fenêtre par défaut. En prod, execPath est déjà l'app.
+    const extraFlags = process.argv
       .slice(1)
-      .filter((a) => !a.startsWith("--systral-action=") && a !== "--no-sandbox");
+      .filter((a) => a.startsWith("--") && !a.startsWith("--systral-action="));
+    const baseArgs = process.defaultApp ? [app.getAppPath(), ...extraFlags] : [...extraFlags];
     app.setJumpList([
       {
         type: "tasks",
@@ -273,7 +277,7 @@ function buildOsMenus(settings) {
             title: i.label,
             program: process.execPath,
             args: [...baseArgs, `--systral-action=${i.action}`],
-            icon: ICON_PATH,
+            icon: ICON_PATH, // .ico obligatoire ici (PNG ignoré par la jump list)
           })),
       },
     ]);
