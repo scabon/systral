@@ -7,7 +7,7 @@ const path = require("node:path");
 const { BrowserWindow } = require("electron");
 
 const PRELOAD = path.join(__dirname, "..", "preload.js");
-const ICON = path.join(__dirname, "..", "..", "assets", "icons", "icon-128.png");
+const ICON = path.join(__dirname, "..", "..", "assets", "icons", "icon-256.png");
 
 function baseWebPrefs() {
   return {

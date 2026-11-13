@@ -12,7 +12,11 @@
 const path = require("node:path");
 const os = require("node:os");
 const fs = require("node:fs");
-const { app, Notification, nativeTheme } = require("electron");
+const { app, Menu, Notification, nativeTheme, shell } = require("electron");
+
+// AppUserModelID fixe (domaine possédé) : groupement propre du bouton dans la
+// barre des tâches Windows, même en dev.
+app.setAppUserModelId("com.cabon14.systral");
 
 const I18N = require("../shared/i18n.js");
 const badgeCore = require("../shared/badge-core.js");
@@ -24,6 +28,8 @@ const { registerIpc } = require("./ipc.js");
 
 const SMOKE = process.argv.includes("--smoke");
 const PROBE = process.argv.includes("--probe");
+
+const ICON_PATH = path.join(__dirname, "..", "..", "assets", "icons", "icon-256.png");
 
 // ---------- contexte partagé ----------
 
@@ -207,7 +213,81 @@ async function applySettingsSideEffects(settings) {
     }
   }
   await updateBadge();
+  buildOsMenus(settings); // libellés de la jump list / du menu dock suivent la langue
   ctx.windows.broadcast("settings:changed", settings);
+}
+
+// ---------- actions (menu clic droit sur l'icône taskbar/dock) ----------
+
+const OS_ACTIONS = ["open-chat", "refresh", "panel", "settings", "help", "changelog", "about"];
+
+function actionFromArgs(argv) {
+  const a = argv.find((x) => x.startsWith("--systral-action="));
+  const name = a ? a.slice("--systral-action=".length) : null;
+  return OS_ACTIONS.includes(name) ? name : null;
+}
+
+function doAction(name) {
+  switch (name) {
+    case "open-chat":
+      shell.openExternal("https://chat.mistral.ai/");
+      break;
+    case "refresh":
+      refreshBudgetAndBadge().catch((e) => console.error(e));
+      break;
+    case "panel":
+      ctx.windows.openPanel();
+      break;
+    default:
+      ctx.windows.openPanel(name); // settings | help | changelog | about
+  }
+}
+
+// Windows : jump list (clic droit sur l'icône de la barre des tâches) — les
+// entrées relancent process.execPath avec --systral-action=<x>, repris au
+// démarrage et dans second-instance. macOS : menu clic droit sur l'icône du
+// dock, avec handlers directs.
+function buildOsMenus(settings) {
+  const t = tFor(settings);
+  const items = [
+    { label: t("menu_openChat"), action: "open-chat" },
+    { label: t("menu_refresh"), action: "refresh" },
+    { type: "separator" },
+    { label: t("menu_panel"), action: "panel" },
+    { label: t("menu_settings"), action: "settings" },
+    { label: t("menu_help"), action: "help" },
+    { label: t("menu_changelog"), action: "changelog" },
+    { label: t("menu_about"), action: "about" },
+  ];
+  if (process.platform === "win32") {
+    const baseArgs = process.argv
+      .slice(1)
+      .filter((a) => !a.startsWith("--systral-action=") && a !== "--no-sandbox");
+    app.setJumpList([
+      {
+        type: "tasks",
+        items: items
+          .filter((i) => i.action)
+          .map((i) => ({
+            type: "task",
+            title: i.label,
+            program: process.execPath,
+            args: [...baseArgs, `--systral-action=${i.action}`],
+            icon: ICON_PATH,
+          })),
+      },
+    ]);
+  } else if (process.platform === "darwin" && app.dock) {
+    app.dock.setMenu(
+      Menu.buildFromTemplate(
+        items.map((i) =>
+          i.type === "separator"
+            ? { type: "separator" }
+            : { label: i.label, click: () => doAction(i.action) }
+        )
+      )
+    );
+  }
 }
 
 // ---------- wiring ----------
@@ -217,8 +297,11 @@ function quit() {
   app.quit();
 }
 
-app.on("second-instance", () => {
-  ctx.windows?.openPanel();
+app.on("second-instance", (_e, commandLine) => {
+  // clic sur une entrée de la jump list Windows : l'action arrive en argument
+  const a = actionFromArgs(commandLine);
+  if (a) doAction(a);
+  else ctx.windows?.openPanel();
 });
 
 app.on("window-all-closed", () => {
@@ -260,8 +343,12 @@ app.whenReady().then(async () => {
       // linux sans .desktop, etc.
     }
   }
-  // App fenêtre : le panneau s'ouvre directement au démarrage.
-  ctx.windows.openPanel();
+  // App fenêtre : le panneau s'ouvre directement au démarrage (ou la vue
+  // demandée par une entrée de la jump list Windows).
+  buildOsMenus(settings);
+  const bootAction = actionFromArgs(process.argv);
+  if (bootAction) doAction(bootAction);
+  else ctx.windows.openPanel();
 
   ctx.store.onChanged((changes) => {
     const keys = Object.keys(changes);

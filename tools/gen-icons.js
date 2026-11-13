@@ -274,7 +274,7 @@ const SOURCE = join(OUT_DIR, "..", "icon-source.png");
 const srcPng = existsSync(SOURCE) ? decodePng(readFileSync(SOURCE)) : null;
 if (srcPng) console.log(`source: ${SOURCE} (${srcPng.width}x${srcPng.height})`);
 
-for (const size of [16, 32, 48, 128]) {
+for (const size of [16, 32, 48, 128, 256]) {
   const out = join(OUT_DIR, `icon-${size}.png`);
   writeFileSync(out, srcPng ? rasterize(srcPng, size) : draw(size));
   console.log(`wrote ${out}`);

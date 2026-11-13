@@ -47,6 +47,7 @@ const menuEl = $("menu");
 const btnChat = $("btn-chat");
 const btnRefresh = $("btn-refresh");
 const btnSettings = $("btn-settings");
+const btnMenuRefresh = $("btn-menu-refresh");
 const btnHelp = $("btn-help");
 const btnChangelog = $("btn-changelog");
 const btnQuit = $("btn-quit");
@@ -349,6 +350,17 @@ btnRefresh.addEventListener("click", async () => {
 
 btnChangelog.addEventListener("click", () => showView("changelog"));
 btnAbout.addEventListener("click", () => showView("about"));
+btnMenuRefresh.addEventListener("click", async () => {
+  menuEl.classList.add("hidden");
+  btnRefresh.classList.add("spin");
+  consoSourceEl.textContent = t("refresh_in_progress");
+  try {
+    await api.refreshBudget();
+  } finally {
+    await load();
+    btnRefresh.classList.remove("spin");
+  }
+});
 
 // Liens externes : ouverts dans le navigateur par défaut, jamais dans la
 // fenêtre de l'app.
