@@ -86,7 +86,7 @@ const I18N_MESSAGES = {
     set_alert_pct_label: "Me notifier à (%)",
     set_notify_reset: "Me notifier à la réinitialisation du quota",
     set_autostart: "Lancer au démarrage",
-    set_taskbar_badge: "Badge % sur la barre des tâches (petite fenêtre)",
+    set_taskbar_badge: "Badge % sur la barre des tâches (bouton, fenêtre réduite)",
     notif_reset_title: "Systral — quota réinitialisé",
     notif_reset_body: "Nouveau cycle de facturation : la consommation repart de 0.",
     // aide (contenu de la vue Aide)
@@ -196,7 +196,7 @@ const I18N_MESSAGES = {
     set_alert_pct_label: "Notify me at (%)",
     set_notify_reset: "Notify me when the quota resets",
     set_autostart: "Launch at login",
-    set_taskbar_badge: "% badge on the taskbar (small window)",
+    set_taskbar_badge: "% badge on the taskbar button (window minimized)",
     notif_reset_title: "Systral — quota reset",
     notif_reset_body: "New billing cycle: usage is back to 0.",
     help_lead:

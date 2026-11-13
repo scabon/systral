@@ -87,7 +87,12 @@ function createWindows(ctx) {
   }
 
   function showMini() {
-    ensureMini().show();
+    const w = ensureMini();
+    if (!w.isVisible()) w.show();
+    // On ne garde que le bouton dans la taskbar : la fenêtre se réduit aussitôt,
+    // le badge natif (app.setBadgeCount) s'affiche sur le bouton — comportement
+    // « X notifications » de Teams/Outlook. Clic sur le bouton pour rouvrir.
+    w.minimize();
   }
 
   function hideMini() {

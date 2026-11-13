@@ -4,7 +4,7 @@
 const SystralChangelogData = [
   {
     h: "v0.1.2 — nouvelle icône, badge tray plus lisible, badge barre des tâches",
-    p: "Nouvelle icône (planète + fusée, pixel art) générée depuis <code>assets/icon-source.png</code>. Badge du systray : le « % » est retiré de l'icône (trop petit à 16-24 px) — le nombre seul est affiché, en disque plein coloré sur les petites tailles. Nouvelle option « Badge % sur la barre des tâches » : ouvre une petite fenêtre qui affiche le % en grand et pousse le nombre vers le badge natif de la barre des tâches (Windows).",
+    p: "Nouvelle icône (planète + fusée, pixel art) générée depuis <code>assets/icon-source.png</code>. Badge du systray : le « % » est retiré de l'icône (trop petit à 16-24 px) — le nombre seul est affiché, en disque plein coloré sur les petites tailles. Nouvelle option « Badge % sur la barre des tâches » : une petite fenêtre réduite à son bouton dans la taskbar, avec le % en badge natif Windows (comme les notifications Teams/Outlook) — lisible jusqu'à 99, « 99+ » au-delà ; clic sur le bouton pour voir le % en grand.",
   },
   {
     h: "v0.1.1 — alignement sur Netstral : plus de chat interne ni de clé API",
