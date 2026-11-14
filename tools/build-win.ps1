@@ -78,19 +78,39 @@ try {
         if (Test-Path $installed) {
             $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
                 [Security.Principal.WindowsBuiltInRole]::Administrator)
-            $launchArgs = @()
+            $launchArgs = @('--enable-logging')   # log Chromium/main sur stderr si crash
             if ($elevated) { $launchArgs += '--no-sandbox' }
             Write-Host "Launching $installed $($launchArgs -join ' ')"
-            Start-Process $installed -ArgumentList ($launchArgs -join ' ')
-            # fallback : si l'app est morte 4 s après le lancement (ex. crash
-            # sandbox en élevé), on relance avec --no-sandbox
-            Start-Sleep -Seconds 4
-            if (-not (Get-Process -Name 'Systral' -ErrorAction SilentlyContinue)) {
-                if ($launchArgs -notcontains '--no-sandbox') {
-                    Write-Warning 'Systral exited right after launch, relaunching with --no-sandbox'
-                    Start-Process $installed -ArgumentList '--no-sandbox'
+            # lancement avec capture stdout/stderr pour diagnostiquer un crash
+            $psi = [System.Diagnostics.ProcessStartInfo]::new()
+            $psi.FileName = $installed
+            $psi.Arguments = ($launchArgs -join ' ')
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            $p = [System.Diagnostics.Process]::Start($psi)
+            if ($p.WaitForExit(6000)) {
+                # exit 0 rapide + une autre instance Systral vivante = relay via
+                # single-instance lock (ex. systralDebug en cours) : pas un crash
+                if ($p.ExitCode -eq 0 -and (Get-Process -Name 'Systral' -ErrorAction SilentlyContinue)) {
+                    Write-Host 'Systral already running elsewhere (single-instance relay), nothing to do'
                 } else {
-                    Write-Warning 'Systral exited right after launch even with --no-sandbox'
+                    $err = $p.StandardError.ReadToEnd()
+                    $out = $p.StandardOutput.ReadToEnd()
+                    Write-Warning "Systral exited immediately, code $($p.ExitCode)"
+                    if ($err) { Write-Warning "stderr: $($err.Substring(0, [Math]::Min(2000, $err.Length)))" }
+                    if ($out) { Write-Warning "stdout: $($out.Substring(0, [Math]::Min(1000, $out.Length)))" }
+                    # fallback : crash sandbox (shell élevé) -> relaunch avec --no-sandbox
+                    if ($launchArgs -notcontains '--no-sandbox') {
+                        Write-Warning 'Relaunching with --no-sandbox'
+                        $psi.Arguments = '--no-sandbox --enable-logging'
+                        $p2 = [System.Diagnostics.Process]::Start($psi)
+                        Start-Sleep -Seconds 4
+                        if ($p2.HasExited) {
+                            $err2 = $p2.StandardError.ReadToEnd()
+                            Write-Warning "Still exiting (code $($p2.ExitCode)): $($err2.Substring(0, [Math]::Min(2000, $err2.Length)))"
+                        }
+                    }
                 }
             }
         } else {
