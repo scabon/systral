@@ -272,7 +272,13 @@ function buildOsMenus(settings) {
     // STRING (join), et iconPath exige iconIndex (les deux ensemble, sinon
     // throw "Argument must be null or an array of categories" et RIEN n'est
     // écrit). Icônes par action : assets/icons/actions/<action>.ico générés
-    // par tools/gen-icons.js.
+    // par tools/gen-icons.js. IMPORTANT : le shell Windows ne lit PAS dans
+    // l'asar — les icônes sont shipées hors asar via extraResources
+    // (resources/icons/actions/) et iconPath pointe vers ce vrai chemin
+    // disque ; en dev on retombe sur le dossier source du repo.
+    const resActions = path.join(process.resourcesPath, "icons", "actions");
+    const devActions = path.join(__dirname, "..", "..", "assets", "icons", "actions");
+    const actionsDir = fs.existsSync(path.join(resActions, "open-chat.ico")) ? resActions : devActions;
     try {
       app.setJumpList([
         {
@@ -284,9 +290,7 @@ function buildOsMenus(settings) {
               title: i.label,
               program: process.execPath,
               args: [...baseArgs, `--systral-action=${i.action}`].join(" "),
-              iconPath: path.join(
-                __dirname, "..", "..", "assets", "icons", "actions", `${i.action}.ico`
-              ),
+              iconPath: path.join(actionsDir, `${i.action}.ico`),
               iconIndex: 0,
             })),
         },

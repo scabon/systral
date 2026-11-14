@@ -31,6 +31,12 @@
       "!assets/icon-source.png",
       "package.json"
     ],
+    "extraResources": [
+      {
+        "from": "assets/icons/actions",
+        "to": "icons/actions"
+      }
+    ],
     "win": {
       "target": ["nsis"],
       "icon": "assets/icons/icon.ico"
