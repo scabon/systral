@@ -29,8 +29,6 @@ const { registerIpc } = require("./ipc.js");
 const SMOKE = process.argv.includes("--smoke");
 const PROBE = process.argv.includes("--probe");
 
-const ICON_PATH = path.join(__dirname, "..", "..", "assets", "icons", "icon.ico");
-
 // ---------- contexte partagé ----------
 
 const ctx = {
@@ -267,11 +265,13 @@ function buildOsMenus(settings) {
       .slice(1)
       .filter((a) => a.startsWith("--") && !a.startsWith("--systral-action="));
     const baseArgs = process.defaultApp ? [app.getAppPath(), ...extraFlags] : [...extraFlags];
-    // Note : sur Windows 11 récent (24H2) avec Chromium récent, setJumpList ne
-    // persiste plus rien (vérifié : aucun CustomDestinations écrit, même exe
-    // packagé + appel avant fenêtre + quit propre) — le clic droit peut alors
-    // montrer la jump list de secours de l'exe hôte (electron.exe en dev).
-    // On pose quand même la liste : elle est servie là où le shell l'honore.
+    // Vérifié le 2026-11-14 sur le build packagé (win-unpacked) : setJumpList
+    // écrit bien le CustomDestinations de l'AppUserModelID (7 tâches), le
+    // fichier persiste après quit, et l'arg --systral-action= arrive via
+    // second-instance. Pièges (testés par probe) : `args` doit être une
+    // STRING (join), et NE PAS passer iconPath — sur Electron 45 ça fait
+    // throw "Argument must be null or an array of categories" et RIEN n'est
+    // écrit. La clé `icon` est ignorée silencieusement : on ne met rien.
     try {
       app.setJumpList([
         {
@@ -282,8 +282,7 @@ function buildOsMenus(settings) {
               type: "task",
               title: i.label,
               program: process.execPath,
-              args: [...baseArgs, `--systral-action=${i.action}`],
-              icon: ICON_PATH, // .ico (PNG ignoré par la jump list)
+              args: [...baseArgs, `--systral-action=${i.action}`].join(" "),
             })),
         },
       ]);
