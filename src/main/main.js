@@ -269,9 +269,10 @@ function buildOsMenus(settings) {
     // écrit bien le CustomDestinations de l'AppUserModelID (7 tâches), le
     // fichier persiste après quit, et l'arg --systral-action= arrive via
     // second-instance. Pièges (testés par probe) : `args` doit être une
-    // STRING (join), et NE PAS passer iconPath — sur Electron 45 ça fait
+    // STRING (join), et iconPath exige iconIndex (les deux ensemble, sinon
     // throw "Argument must be null or an array of categories" et RIEN n'est
-    // écrit. La clé `icon` est ignorée silencieusement : on ne met rien.
+    // écrit). Icônes par action : assets/icons/actions/<action>.ico générés
+    // par tools/gen-icons.js.
     try {
       app.setJumpList([
         {
@@ -283,6 +284,10 @@ function buildOsMenus(settings) {
               title: i.label,
               program: process.execPath,
               args: [...baseArgs, `--systral-action=${i.action}`].join(" "),
+              iconPath: path.join(
+                __dirname, "..", "..", "assets", "icons", "actions", `${i.action}.ico`
+              ),
+              iconIndex: 0,
             })),
         },
       ]);
@@ -332,6 +337,11 @@ app.on("before-quit", () => {
 });
 
 app.whenReady().then(async () => {
+  // 2e instance (pas le lock) : l'action --systral-action= a déjà été relayée
+  // à la 1re instance via second-instance. Sur Electron, 'ready' fire quand
+  // même après un app.quit() précoce -> sans ce garde-fou l'action serait
+  // exécutée deux fois (ex. "Ouvrir le chat" ouvrait 2 onglets).
+  if (!hasInstanceLock) return;
   const storePath = path.join(app.getPath("userData"), "systral-store.json");
   ctx.store = createStore(storePath);
   ctx.windows = createWindows(ctx);
@@ -527,9 +537,9 @@ async function runProbe() {
 
 // single instance : une seule instance de l'app à la fois (pas en mode --smoke/--probe :
 // les self-checks doivent pouvoir tourner même si l'app est déjà lancée)
-if (!SMOKE && !PROBE) {
-  const gotLock = app.requestSingleInstanceLock();
-  if (!gotLock) {
-    app.quit();
-  }
+const hasInstanceLock = SMOKE || PROBE || app.requestSingleInstanceLock();
+if (!hasInstanceLock) {
+  // 'ready' fire quand même ensuite : whenReady vérifie hasInstanceLock avant
+  // de faire quoi que ce soit (sinon l'action de la jump list tournerait 2x).
+  app.quit();
 }

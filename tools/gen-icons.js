@@ -115,6 +115,32 @@ class Canvas {
       }
     }
   }
+  // anneau plein (épaisseur w)
+  ring(cx, cy, r, w, color) {
+    for (let y = Math.floor(cy - r - w); y <= cy + r + w; y++) {
+      for (let x = Math.floor(cx - r - w); x <= cx + r + w; x++) {
+        const d = Math.hypot(x - cx, y - cy);
+        const a = d >= r - w / 2 && d <= r + w / 2 ? 1 : 0;
+        if (a > 0) this.set(x, y, color);
+      }
+    }
+  }
+  // segment plein (épaisseur w, caps carrés)
+  line(x1, y1, x2, y2, w, color) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    const nx = (-dy / len) * (w / 2), ny = (dx / len) * (w / 2);
+    for (let t = 0; t <= len; t += 0.5) {
+      const cx = x1 + (dx * t) / len, cy = y1 + (dy * t) / len;
+      for (let oy = -w / 2; oy <= w / 2; oy += 0.5) {
+        for (let ox = -w / 2; ox <= w / 2; ox += 0.5) {
+          if (ox * ox + oy * oy <= (w / 2) * (w / 2)) {
+            this.set(Math.round(cx + nx + ox), Math.round(cy + ny + oy), color);
+          }
+        }
+      }
+    }
+  }
   toPng() {
     const { size, data } = this;
     const ihdr = Buffer.alloc(13);
@@ -301,4 +327,111 @@ for (const size of [16, 32, 48, 128, 256]) {
   const out = join(OUT_DIR, "icon.ico");
   writeFileSync(out, ico);
   console.log(`wrote ${out}`);
+}
+
+// --- Icônes d'actions pour la jump list Windows (assets/icons/actions/) ---
+// 32 px, fond transparent, pastille orange + glyphe blanc (cohérent avec
+// l'icône principale rendue transparente). Un .ico (entrée PNG 32bpp) par
+// action : la jump list exige iconPath + iconIndex (Electron 45).
+const ACTIONS_DIR = join(OUT_DIR, "actions");
+mkdirSync(ACTIONS_DIR, { recursive: true });
+
+function writeIco(pngBuf, outPath) {
+  const ico = Buffer.alloc(22 + pngBuf.length);
+  ico.writeUInt16LE(0, 0);
+  ico.writeUInt16LE(1, 2);
+  ico.writeUInt16LE(1, 4);
+  ico[6] = pngBuf.readUInt32BE(16) === 256 ? 0 : pngBuf.readUInt32BE(16);
+  ico[7] = pngBuf.readUInt32BE(20) === 256 ? 0 : pngBuf.readUInt32BE(20);
+  ico[8] = 0;
+  ico[9] = 0;
+  ico.writeUInt16LE(1, 10);
+  ico.writeUInt16LE(32, 12);
+  ico.writeUInt32LE(pngBuf.length, 14);
+  ico.writeUInt32LE(22, 18);
+  pngBuf.copy(ico, 22);
+  writeFileSync(outPath, ico);
+}
+
+function actionCanvas(drawFn) {
+  const size = 32;
+  const c = new Canvas(size);
+  const center = (size - 1) / 2;
+  c.circle(center, center, size * 0.46, ORANGE);
+  drawFn(c, size, center);
+  return c.toPng();
+}
+
+const ACTION_GLYPHS = {
+  "open-chat": (c, s, m) => {
+    // bulle de chat blanche + queue
+    c.circle(m, m - s * 0.06, s * 0.24, WHITE);
+    c.triangle(
+      [m - s * 0.22, m + s * 0.10],
+      [m - s * 0.30, m + s * 0.26],
+      [m - s * 0.06, m + s * 0.14],
+      WHITE
+    );
+  },
+  refresh: (c, s, m) => {
+    // anneau + tête de flèche
+    c.ring(m, m, s * 0.22, s * 0.09, WHITE);
+    c.triangle(
+      [m + s * 0.10, m - s * 0.26],
+      [m + s * 0.30, m - s * 0.26],
+      [m + s * 0.22, m - s * 0.08],
+      WHITE
+    );
+  },
+  panel: (c, s, m) => {
+    // fenêtre : contour + barre de titre
+    c.roundedSquare(m, m, s * 0.30, s * 0.06, WHITE);
+    c.roundedSquare(m, m, s * 0.24, s * 0.05, ORANGE);
+    c.line(m - s * 0.24, m - s * 0.06, m + s * 0.24, m - s * 0.06, s * 0.07, WHITE);
+  },
+  settings: (c, s, m) => {
+    // engrenage : anneau + rayons + trou central
+    c.ring(m, m, s * 0.20, s * 0.08, WHITE);
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      c.line(
+        m + Math.cos(a) * s * 0.20, m + Math.sin(a) * s * 0.20,
+        m + Math.cos(a) * s * 0.30, m + Math.sin(a) * s * 0.30,
+        s * 0.07, WHITE
+      );
+    }
+    c.circle(m, m, s * 0.09, ORANGE);
+  },
+  help: (c, s, m) => {
+    // bouée : anneau + 4 rayons diagonaux
+    c.ring(m, m, s * 0.22, s * 0.08, WHITE);
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 4 + Math.PI / 4;
+      c.line(
+        m + Math.cos(a) * s * 0.10, m + Math.sin(a) * s * 0.10,
+        m + Math.cos(a) * s * 0.22, m + Math.sin(a) * s * 0.22,
+        s * 0.08, WHITE
+      );
+    }
+  },
+  changelog: (c, s, m) => {
+    // liste à puces : 3 lignes + 3 points
+    for (let k = 0; k < 3; k++) {
+      const y = m - s * 0.18 + k * s * 0.18;
+      c.circle(m - s * 0.16, y, s * 0.045, WHITE);
+      c.line(m - s * 0.06, y, m + s * 0.22, y, s * 0.06, WHITE);
+    }
+  },
+  about: (c, s, m) => {
+    // "i" : point + tige
+    c.circle(m, m - s * 0.18, s * 0.06, WHITE);
+    c.line(m, m - s * 0.06, m, m + s * 0.24, s * 0.09, WHITE);
+  },
+};
+
+for (const [name, drawFn] of Object.entries(ACTION_GLYPHS)) {
+  const png = actionCanvas(drawFn);
+  writeFileSync(join(ACTIONS_DIR, `${name}.png`), png);
+  writeIco(png, join(ACTIONS_DIR, `${name}.ico`));
+  console.log(`wrote ${join(ACTIONS_DIR, name + ".{png,ico}")}`);
 }
