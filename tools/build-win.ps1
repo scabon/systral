@@ -62,7 +62,15 @@ try {
                 Write-Host "Silent uninstall: $unexe $unargs /S"
                 & $unexe $unargs /S "_?=$unexe"
                 if ($LASTEXITCODE -ne 0) { Write-Warning "uninstall exit code $LASTEXITCODE (continuing)" }
-                Start-Sleep -Seconds 2
+                # NSIS /S retourne avant que sa copie temp ait fini de supprimer
+                # le dossier d'install : attendre que l'exe ait disparu, sinon
+                # la désinstallation peut écraser la réinstallation qui suit.
+                $gone = $false
+                for ($w = 0; $w -lt 30 -and -not $gone; $w++) {
+                    if (-not (Test-Path "$env:LOCALAPPDATA\Programs\systral\Systral.exe")) { $gone = $true }
+                    else { Start-Sleep -Seconds 1 }
+                }
+                if (-not $gone) { Write-Warning 'install dir still present 30 s after uninstall' }
             }
         }
         # silent install of the fresh build (NSIS /S = fully silent, default dir)
@@ -71,6 +79,13 @@ try {
         Write-Host "Silent install: $($setup.FullName) /S"
         & $setup.FullName /S
         if ($LASTEXITCODE -ne 0) { throw "installer failed (exit $LASTEXITCODE)" }
+        # attendre que l'exe soit bien là avant de lancer
+        $there = $false
+        for ($w = 0; $w -lt 30 -and -not $there; $w++) {
+            if (Test-Path "$env:LOCALAPPDATA\Programs\systral\Systral.exe") { $there = $true }
+            else { Start-Sleep -Seconds 1 }
+        }
+        if (-not $there) { throw 'installed exe not found after install' }
         # relaunch the installed app. Si le shell courant est élevé, l'exe
         # lancé hérite de l'élévation et Chromium refuse le sandbox -> crash
         # immédiat : on passe --no-sandbox dans ce cas (inoffensif sinon).
@@ -81,38 +96,48 @@ try {
             $launchArgs = @('--enable-logging')   # log Chromium/main sur stderr si crash
             if ($elevated) { $launchArgs += '--no-sandbox' }
             Write-Host "Launching $installed $($launchArgs -join ' ')"
-            # lancement avec capture stdout/stderr pour diagnostiquer un crash
-            $psi = [System.Diagnostics.ProcessStartInfo]::new()
-            $psi.FileName = $installed
-            $psi.Arguments = ($launchArgs -join ' ')
-            $psi.UseShellExecute = $false
-            $psi.RedirectStandardOutput = $true
-            $psi.RedirectStandardError = $true
-            $p = [System.Diagnostics.Process]::Start($psi)
-            if ($p.WaitForExit(6000)) {
+            # Juste après un install /S, l'exe est encore locké (installeur /
+            # scan Defender des ~230 Mo frais) : Chromium échoue à lire
+            # icudtl.dat ("Invalid file descriptor to ICU data") et sort en
+            # exit 1, voire Process.Start throw "file being used". On attend
+            # que le fichier soit délocké, puis on retente le lancement en boucle.
+            $unlocked = $false
+            for ($w = 0; $w -lt 30 -and -not $unlocked; $w++) {
+                try {
+                    $fs = [System.IO.File]::Open($installed, 'Open', 'ReadWrite', 'None')
+                    $fs.Close()
+                    $unlocked = $true
+                } catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $unlocked) { Write-Warning "exe still locked after 30 s: $installed" }
+            $ok = $false
+            for ($try = 1; $try -le 10 -and -not $ok; $try++) {
+                $psi = [System.Diagnostics.ProcessStartInfo]::new()
+                $psi.FileName = $installed
+                $psi.Arguments = ($launchArgs -join ' ')
+                $psi.UseShellExecute = $false
+                $psi.RedirectStandardOutput = $true
+                $psi.RedirectStandardError = $true
+                try { $p = [System.Diagnostics.Process]::Start($psi) }
+                catch {
+                    Write-Warning ("try {0}: start failed: {1}" -f $try, $_.Exception.Message)
+                    Start-Sleep -Seconds 2
+                    continue
+                }
+                if (-not $p.WaitForExit(8000)) { $ok = $true; break }
                 # exit 0 rapide + une autre instance Systral vivante = relay via
                 # single-instance lock (ex. systralDebug en cours) : pas un crash
                 if ($p.ExitCode -eq 0 -and (Get-Process -Name 'Systral' -ErrorAction SilentlyContinue)) {
                     Write-Host 'Systral already running elsewhere (single-instance relay), nothing to do'
-                } else {
-                    $err = $p.StandardError.ReadToEnd()
-                    $out = $p.StandardOutput.ReadToEnd()
-                    Write-Warning "Systral exited immediately, code $($p.ExitCode)"
-                    if ($err) { Write-Warning "stderr: $($err.Substring(0, [Math]::Min(2000, $err.Length)))" }
-                    if ($out) { Write-Warning "stdout: $($out.Substring(0, [Math]::Min(1000, $out.Length)))" }
-                    # fallback : crash sandbox (shell élevé) -> relaunch avec --no-sandbox
-                    if ($launchArgs -notcontains '--no-sandbox') {
-                        Write-Warning 'Relaunching with --no-sandbox'
-                        $psi.Arguments = '--no-sandbox --enable-logging'
-                        $p2 = [System.Diagnostics.Process]::Start($psi)
-                        Start-Sleep -Seconds 4
-                        if ($p2.HasExited) {
-                            $err2 = $p2.StandardError.ReadToEnd()
-                            Write-Warning "Still exiting (code $($p2.ExitCode)): $($err2.Substring(0, [Math]::Min(2000, $err2.Length)))"
-                        }
-                    }
+                    $ok = $true
+                    break
                 }
+                $err = $p.StandardError.ReadToEnd()
+                Write-Warning ("try {0}: exited code {1}{2}" -f $try, $p.ExitCode,
+                    $(if ($err) { ' stderr: ' + $err.Substring(0, [Math]::Min(500, $err.Length)) } else { '' }))
+                Start-Sleep -Seconds 2
             }
+            if (-not $ok) { Write-Warning 'Systral did not stay up after 10 tries' }
         } else {
             Write-Warning "installed exe not found at $installed"
         }
