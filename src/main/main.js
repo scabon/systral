@@ -261,9 +261,12 @@ function buildOsMenus(settings) {
     // En dev (electron.exe <app>), il faut passer le chemin ABSOLU de l'app :
     // un "." relatif ne résout plus depuis le cwd de la jump list et Electron
     // ouvrirait sa fenêtre par défaut. En prod, execPath est déjà l'app.
+    // Ne forward que les flags sûrs : --enable-logging (posé par le script
+    // d'install pour diagnostiquer) ne doit PAS partir dans la jump list, sinon
+    // chaque clic relance un process en mode log (flash console possible).
     const extraFlags = process.argv
       .slice(1)
-      .filter((a) => a.startsWith("--") && !a.startsWith("--systral-action="));
+      .filter((a) => a === "--no-sandbox");
     const baseArgs = process.defaultApp ? [app.getAppPath(), ...extraFlags] : [...extraFlags];
     // Vérifié le 2026-11-14 sur le build packagé (win-unpacked) : setJumpList
     // écrit bien le CustomDestinations de l'AppUserModelID (7 tâches), le

@@ -93,7 +93,7 @@ try {
         if (Test-Path $installed) {
             $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
                 [Security.Principal.WindowsBuiltInRole]::Administrator)
-            $launchArgs = @('--enable-logging')   # log Chromium/main sur stderr si crash
+            $launchArgs = @()
             if ($elevated) { $launchArgs += '--no-sandbox' }
             Write-Host "Launching $installed $($launchArgs -join ' ')"
             # Juste après un install /S, l'exe est encore locké (installeur /
