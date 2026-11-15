@@ -57,6 +57,8 @@ function registerIpc(ctx) {
     shell.openExternal("https://chat.mistral.ai/")
   );
   ipcMain.handle("app:openPanel", (_e, view) => ctx.windows.openPanel(view ?? null));
+  // la fenêtre épouse la hauteur naturelle de la vue active (clamp côté windows.js)
+  ipcMain.handle("panel:resize", (_e, h) => ctx.windows.resizePanel(h));
   ipcMain.handle("app:quit", () => ctx.quit());
 }
 

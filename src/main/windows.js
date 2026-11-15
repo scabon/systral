@@ -4,7 +4,7 @@
 
 const path = require("node:path");
 
-const { BrowserWindow } = require("electron");
+const { BrowserWindow, screen } = require("electron");
 
 const PRELOAD = path.join(__dirname, "..", "preload.js");
 const ICON = path.join(__dirname, "..", "..", "assets", "icons", "icon-256.png");
@@ -25,7 +25,8 @@ function createWindows(ctx) {
     if (panel && !panel.isDestroyed()) return panel;
     panel = new BrowserWindow({
       width: 400,
-      height: 680,
+      height: 620, // ajusté au contenu de la vue active au 1er chargement (panel:resize)
+      useContentSize: true,
       minWidth: 360,
       minHeight: 480,
       show: false,
@@ -66,6 +67,18 @@ function createWindows(ctx) {
       win.show();
       if (win.isMinimized()) win.restore();
       win.focus();
+    },
+
+    // Le renderer envoie la hauteur naturelle de la vue active : la fenêtre
+    // épouse son contenu (clamp : minHeight 480, max 90 % de l'écran).
+    resizePanel(h) {
+      if (!panel || panel.isDestroyed()) return;
+      if (typeof h !== "number" || !Number.isFinite(h)) return;
+      const workArea = screen?.getPrimaryDisplay()?.workAreaSize?.height ?? 900;
+      const max = Math.floor(workArea * 0.9);
+      const height = Math.max(480, Math.min(max, Math.round(h)));
+      const [w] = panel.getContentSize();
+      panel.setContentSize(w, height);
     },
 
     togglePanel() {

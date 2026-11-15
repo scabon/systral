@@ -8,6 +8,7 @@ const api = window.systral;
 
 let t = (k) => k; // remplacé au chargement via getState().lang
 let currentLang = "fr"; // langue résolue (choix de l'URL Tipeee)
+let didInitialResize = false; // la fenêtre ne s'ajuste qu'au 1er chargement + aux changements de vue
 
 const versionEl = $("version");
 const consoLabelEl = $("conso-label");
@@ -248,6 +249,10 @@ async function load() {
     SystralI18n.applyTheme(state.settings?.theme ?? "system");
     document.documentElement.lang = state.lang ?? "fr";
     render(state);
+    if (!didInitialResize) {
+      didInitialResize = true;
+      maybeResize();
+    }
   } catch (err) {
     consoDetailEl.textContent = `${t("err_prefix")} ${err.message}`;
   }
@@ -362,9 +367,41 @@ btnQuit.addEventListener("click", () => api.quit());
 
 const VIEWS = ["main", "settings", "help", "changelog", "about"];
 
+// Hauteur naturelle de la vue active (header + contenu de <main>) : la
+// fenêtre s'ajuste à son contenu au lieu d'afficher du vide dessous.
+function desiredContentHeight() {
+  const header = document.querySelector("header");
+  const mainEl = document.querySelector("main");
+  const cs = getComputedStyle(mainEl);
+  const padV = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  const gap = parseFloat(cs.gap) || 0;
+  const view = [...mainEl.children].find(
+    (c) => c.id.startsWith("view-") && !c.classList.contains("hidden")
+  );
+  if (!view) return window.innerHeight;
+  let contentH;
+  if (view.id === "view-main") {
+    contentH = view.scrollHeight; // vue non clampée : hauteur = contenu
+  } else {
+    // vues avec .doc scrollable en interne : back-row + contenu complet du doc
+    const back = view.querySelector(".back-row");
+    const body = view.querySelector("section");
+    contentH = (back ? back.offsetHeight + gap : 0) + (body ? body.scrollHeight : view.scrollHeight);
+  }
+  return Math.ceil(header.offsetHeight + padV + contentH);
+}
+
+function maybeResize() {
+  requestAnimationFrame(() => {
+    const h = desiredContentHeight();
+    if (Number.isFinite(h) && Math.abs(h - window.innerHeight) > 2) api.resizePanel(h);
+  });
+}
+
 function showView(name) {
   for (const v of VIEWS) $(`view-${v}`).classList.toggle("hidden", v !== name);
   menuEl.classList.add("hidden");
+  maybeResize();
 }
 btnSettings.addEventListener("click", () => showView("settings"));
 btnHelp.addEventListener("click", () => showView("help"));

@@ -28,5 +28,6 @@ contextBridge.exposeInMainWorld("systral", {
   openExternal: (url) => ipcRenderer.invoke("app:openExternal", url),
   openChat: () => ipcRenderer.invoke("app:openChat"),
   openPanelWindow: (view) => ipcRenderer.invoke("app:openPanel", view),
+  resizePanel: (h) => ipcRenderer.invoke("panel:resize", h),
   quit: () => ipcRenderer.invoke("app:quit"),
 });
