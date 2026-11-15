@@ -468,11 +468,17 @@ async function runSmoke() {
       budget.pickSessionCookies(c2).length === 1 &&
         budget.cookiesToHeader(budget.pickSessionCookies(c2)) === "ory_session_test=y"
     );
-    // resize auto au boot : le renderer a envoyé la hauteur naturelle de la
-    // vue principale -> la fenêtre a quitté sa hauteur initiale (620)
-    await new Promise((r) => setTimeout(r, 800)); // 1er load + rAF + IPC resize
-    const bootSize = ctx.windows.panel.getContentSize();
-    check("resize auto au boot (vue main < 620)", bootSize[1] < 620, JSON.stringify(bootSize));
+    // resize auto : openPanel() -> showView "main" via IPC -> le renderer
+    // renvoie la hauteur naturelle de la vue -> la fenêtre quitte sa hauteur
+    // initiale (620). Attente en boucle (max 3 s) : rAF + IPC varient.
+    ctx.windows.openPanel();
+    let bootSize = ctx.windows.panel.getContentSize();
+    const t0 = Date.now();
+    while (bootSize[1] >= 620 && Date.now() - t0 < 3000) {
+      await new Promise((r) => setTimeout(r, 200));
+      bootSize = ctx.windows.panel.getContentSize();
+    }
+    check("resize auto (showView main -> hauteur du contenu)", bootSize[1] < 620, JSON.stringify(bootSize));
 
     // layout des vues doc : .doc doit occuper toute la hauteur de la fenêtre
     // (régression : max-height fixe 420px sur .doc dans panel.css)
@@ -528,6 +534,8 @@ async function runSmoke() {
       );
       ctx.windows.resizePanel(10);
       check("resizePanel clamp min 480", Math.abs(w.getContentSize()[1] - 480) <= 8);
+      ctx.windows.resizePanel(99999);
+      check("resizePanel clamp max 680", Math.abs(w.getContentSize()[1] - 680) <= 8);
     } else {
       check("layout vue changelog pleine hauteur", false, "fenêtre panneau absente");
     }

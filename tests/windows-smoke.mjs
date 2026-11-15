@@ -1,7 +1,7 @@
 // Smoke test de src/main/windows.js SANS Electron : le module "electron" est
 // mocké via Module._load. Vérifie que openPanel() relaie toujours
 // "panel:showView" au renderer, avec "main" comme vue par défaut, et que
-// resizePanel() clampe la hauteur demandée (min 480, max 90 % de l'écran).
+// resizePanel() clampe la hauteur demandée (min 480, max 680 fixe).
 // Régression : la jump list « Panneau » (openPanel() sans vue) n'envoyait
 // rien si la fenêtre était déjà ouverte sur une autre vue (ex. changelog).
 import { createRequire } from "node:module";
@@ -61,10 +61,7 @@ class FakeBrowserWindow {
 const origLoad = Module._load;
 Module._load = function (request, ...rest) {
   if (request === "electron") {
-    return {
-      BrowserWindow: FakeBrowserWindow,
-      screen: { getPrimaryDisplay: () => ({ workAreaSize: { height: 1080 } }) },
-    };
+    return { BrowserWindow: FakeBrowserWindow };
   }
   return origLoad.call(this, request, ...rest);
 };
@@ -97,15 +94,15 @@ fakeWin.sends.length = 0;
 windows.openPanel(null);
 check("openPanel(null) -> main", sent("main"));
 
-// 5) resizePanel : la fenêtre épouse le contenu, clamp [480, 90 % écran]
+// 5) resizePanel : la fenêtre épouse le contenu, clamp [480, 680]
 windows.resizePanel(520);
 check("resizePanel(520) -> [400, 520]", fakeWin.sizes.at(-1)?.[0] === 400 && fakeWin.sizes.at(-1)[1] === 520, JSON.stringify(fakeWin.sizes.at(-1)));
 windows.resizePanel(10);
 check("resizePanel clamp min 480", fakeWin.sizes.at(-1)[1] === 480, JSON.stringify(fakeWin.sizes.at(-1)));
 windows.resizePanel(99999);
-check("resizePanel clamp max 90 % de 1080 = 972", fakeWin.sizes.at(-1)[1] === 972, JSON.stringify(fakeWin.sizes.at(-1)));
+check("resizePanel clamp max 680", fakeWin.sizes.at(-1)[1] === 680, JSON.stringify(fakeWin.sizes.at(-1)));
 windows.resizePanel("nope");
-check("resizePanel ignore un non-nombre", fakeWin.sizes.at(-1)[1] === 972, JSON.stringify(fakeWin.sizes.at(-1)));
+check("resizePanel ignore un non-nombre", fakeWin.sizes.at(-1)[1] === 680, JSON.stringify(fakeWin.sizes.at(-1)));
 
 console.log(failures ? "FAIL" : "PASS");
 process.exit(failures ? 1 : 0);

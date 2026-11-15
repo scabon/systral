@@ -4,7 +4,7 @@
 
 const path = require("node:path");
 
-const { BrowserWindow, screen } = require("electron");
+const { BrowserWindow } = require("electron");
 
 const PRELOAD = path.join(__dirname, "..", "preload.js");
 const ICON = path.join(__dirname, "..", "..", "assets", "icons", "icon-256.png");
@@ -70,13 +70,12 @@ function createWindows(ctx) {
     },
 
     // Le renderer envoie la hauteur naturelle de la vue active : la fenêtre
-    // épouse son contenu (clamp : minHeight 480, max 90 % de l'écran).
+    // épouse son contenu (clamp : min 480, max 680 fixe — la taille d'avant
+    // suffisait aux vues doc, une fenêtre plus haute que large fait bizarre).
     resizePanel(h) {
       if (!panel || panel.isDestroyed()) return;
       if (typeof h !== "number" || !Number.isFinite(h)) return;
-      const workArea = screen?.getPrimaryDisplay()?.workAreaSize?.height ?? 900;
-      const max = Math.floor(workArea * 0.9);
-      const height = Math.max(480, Math.min(max, Math.round(h)));
+      const height = Math.max(480, Math.min(680, Math.round(h)));
       const [w] = panel.getContentSize();
       panel.setContentSize(w, height);
     },
