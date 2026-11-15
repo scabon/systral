@@ -21,7 +21,6 @@ const accWalletEl = $("acc-wallet");
 const accResetEl = $("acc-reset");
 const accResetInEl = $("acc-reset-in");
 const accErrorEl = $("acc-error");
-const localTokensEl = $("local-tokens");
 const projEl = $("projection");
 const projOver100El = $("proj-over100");
 const projFillEl = $("proj-fill");
@@ -55,7 +54,6 @@ const btnAbout = $("btn-about");
 
 const fmtEUR = (n, cur = "EUR") =>
   `${n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
-const fmtTokens = (n) => n.toLocaleString("fr-FR");
 // Format compact yyyy-MM-dd, composantes UTC (les reset Mistral sont à 00:00:00Z).
 const fmtDate = (iso) => {
   const d = new Date(iso);
@@ -144,7 +142,7 @@ function render(state) {
   // --- Barre de progression (même % et couleur que le badge) ---
   const b = state.badge;
   if (b && b.pct != null) {
-    consoLabelEl.textContent = `${t("conso_title")} — ${t(b.labelKey ?? "badge_local")}`;
+    consoLabelEl.textContent = `${t("conso_title")} — ${t(b.labelKey)}`;
     consoPctEl.textContent = `${b.pct} %`;
     consoPctEl.style.color = b.color;
     barFillEl.style.width = `${b.pct}%`;
@@ -154,18 +152,9 @@ function render(state) {
         b.total != null
           ? t("amount_of", { a: fmtEUR(b.spent, b.currency), b: fmtEUR(b.total, b.currency) })
           : `${b.pct} %`;
-    } else {
-      consoDetailEl.textContent = t("tokens_of", {
-        a: fmtTokens(b.spentTokens),
-        b: fmtTokens(b.budgetTokens),
-      });
     }
     consoSourceEl.textContent =
-      b.mode === "account" && b.fetchedAt
-        ? t("read_ago", { ago: ilYA(b.fetchedAt) })
-        : b.mode === "local"
-          ? t("conso_local_fallback")
-          : "";
+      b.mode === "account" && b.fetchedAt ? t("read_ago", { ago: ilYA(b.fetchedAt) }) : "";
   } else {
     consoLabelEl.textContent = t("conso_title");
     consoPctEl.textContent = "—";
@@ -178,10 +167,6 @@ function render(state) {
   renderProjection(b);
 
   // --- Compte ---
-  // Le comptage local n'a d'intérêt que sans source compte : masqué dès
-  // que la conso du compte Mistral est disponible (même % que le badge).
-  document.querySelector("section.local").classList.toggle("hidden", b?.mode === "account");
-
   const acc = state.account ?? {};
   accConnEl.textContent = state.accountConnected ? t("account_connected") : t("account_not_connected");
   accConnEl.dataset.connected = state.accountConnected ? "1" : "0";
@@ -240,10 +225,6 @@ function render(state) {
   } else {
     accErrorEl.className = "error hidden";
   }
-
-  // --- Usage local ---
-  const u = state.localUsage;
-  localTokensEl.textContent = u ? fmtTokens(u.total_tokens) : "—";
 
   // --- Réglages (pré-remplis depuis le state) ---
   const s = state.settings ?? {};
@@ -456,12 +437,6 @@ function buildHelp() {
     mkLink("https://github.com/scabon/systral", "help_links_src")
   );
   frag.append(linksH, links);
-
-  const projH = document.createElement("h3");
-  projH.textContent = t("help_project_h");
-  const projP = document.createElement("p");
-  projP.textContent = t("help_project_p");
-  frag.append(projH, projP);
 
   el.replaceChildren(frag);
 }

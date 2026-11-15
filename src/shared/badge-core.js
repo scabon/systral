@@ -4,14 +4,13 @@
 // Priorité des sources pour le % :
 // 1. plan Vibe (admin billing.budget.vibe_budget — la page /subscription) ;
 // 2. allocation API incluse dans l'abonnement (api_budget) ;
-// 3. crédits PAYG de la console (wallet non nul) ;
-// 4. comptage local « tokens passés par Systral » vs budget de tokens.
-// mode "account" = sources 1-3, mode "local" = source 4, mode "none" = rien.
+// 3. crédits PAYG de la console (wallet non nul).
+// mode "account" = une source 1-3 fraîche, mode "none" = aucune : pas de
+// repli (le comptage local de tokens a été retiré, comme sur Netstral).
 
 const BUDGET_TTL_MS = 60 * 60 * 1000; // 1 h
 
 const DEFAULT_SETTINGS = {
-  monthlyBudgetTokens: null, // null = pas de badge local
   warnPct: 70,
   dangerPct: 90,
   lang: "system", // system | fr | en
@@ -22,10 +21,6 @@ const DEFAULT_SETTINGS = {
   autostart: false,
   taskbarBadge: true, // badge natif taskbar/dock (Windows/macOS), activé par défaut
 };
-
-function monthKey(date = new Date()) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-}
 
 function round2(n) {
   return Math.round(n * 100) / 100;
@@ -76,69 +71,30 @@ function pickBudgetRecord(consoleCredits, accountBudget, now = Date.now(), ttlMs
 
 // État du badge, partagé entre le badge natif (taskbar/dock) et la fenêtre :
 // même source prioritaire, même % et même couleur.
-function computeBadgeState({ settings, consoleCredits, accountBudget, usage, now = Date.now() }) {
+function computeBadgeState({ settings, consoleCredits, accountBudget, now = Date.now() }) {
   const s = { ...DEFAULT_SETTINGS, ...(settings ?? {}) };
   const record = pickBudgetRecord(consoleCredits, accountBudget, now);
-  if (record) {
-    const pct = Math.min(100, Math.round(record.usage_percentage));
-    const spent =
-      record.total != null
-        ? round2((record.usage_percentage / 100) * record.total)
-        : null;
-    return {
-      mode: "account",
-      source: record.source ?? null,
-      label: record.label,
-      labelKey: record.labelKey ?? "badge_local",
-      pct,
-      color: badgeColor(pct, s),
-      spent,
-      total: record.total != null ? round2(record.total) : null,
-      currency: record.currency ?? "EUR",
-      resetAt: record.reset_at ?? null,
-      fetchedAt: record.fetchedAt ?? null,
-    };
+  if (!record) {
+    return { mode: "none", pct: null, color: null };
   }
-
-  const spentTokens = usage?.[monthKey(new Date(now))]?.total_tokens ?? 0;
-  if (!s.monthlyBudgetTokens) {
-    return {
-      mode: "none",
-      label: "comptage local",
-      labelKey: "badge_local",
-      pct: null,
-      color: null,
-      spentTokens,
-      budgetTokens: null,
-    };
-  }
-  const pct = Math.min(
-    100,
-    Math.floor((spentTokens / s.monthlyBudgetTokens) * 100)
-  );
+  const pct = Math.min(100, Math.round(record.usage_percentage));
+  const spent =
+    record.total != null
+      ? round2((record.usage_percentage / 100) * record.total)
+      : null;
   return {
-    mode: "local",
-    label: "comptage local",
-    labelKey: "badge_local",
+    mode: "account",
+    source: record.source ?? null,
+    label: record.label,
+    labelKey: record.labelKey,
     pct,
     color: badgeColor(pct, s),
-    spentTokens,
-    budgetTokens: s.monthlyBudgetTokens,
+    spent,
+    total: record.total != null ? round2(record.total) : null,
+    currency: record.currency ?? "EUR",
+    resetAt: record.reset_at ?? null,
+    fetchedAt: record.fetchedAt ?? null,
   };
-}
-
-// Cumule le usage d'un tour dans l'entrée du mois courant. Renvoie un
-// nouvel objet (ne mute pas `all`).
-function recordUsageInto(all, usage, date = new Date()) {
-  if (!usage) return all;
-  const key = monthKey(date);
-  const next = { ...(all ?? {}) };
-  const cur = { ...(next[key] ?? { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }) };
-  cur.prompt_tokens += usage.prompt_tokens ?? 0;
-  cur.completion_tokens += usage.completion_tokens ?? 0;
-  cur.total_tokens += usage.total_tokens ?? 0;
-  next[key] = cur;
-  return next;
 }
 
 // Décide si une notification de seuil doit partir (une seule fois par
@@ -159,11 +115,11 @@ function checkAlert(state, settings, alertState, now = Date.now()) {
 
 // Décide si une notification de reset de période doit partir (une seule
 // fois par période, et jamais au premier démarrage : pas de période
-// précédente connue).
+// précédente connue). Sans resetAt connu (pas de source compte), rien.
 function checkReset(state, settings, resetNotif, now = Date.now()) {
   const s = { ...DEFAULT_SETTINGS, ...(settings ?? {}) };
-  if (s.notifyOnReset === false) return { notify: false, resetNotif };
-  const periodKey = state.resetAt ?? monthKey(new Date(now));
+  if (s.notifyOnReset === false || state.resetAt == null) return { notify: false, resetNotif };
+  const periodKey = state.resetAt;
   const last = resetNotif?.period ?? null;
   if (last === periodKey) return { notify: false, resetNotif };
   const notify = last != null;
@@ -173,12 +129,10 @@ function checkReset(state, settings, resetNotif, now = Date.now()) {
 const SystralBadgeCoreApi = {
   BUDGET_TTL_MS,
   DEFAULT_SETTINGS,
-  monthKey,
   round2,
   badgeColor,
   pickBudgetRecord,
   computeBadgeState,
-  recordUsageInto,
   checkAlert,
   checkReset,
 };

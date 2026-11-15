@@ -54,12 +54,11 @@ async function getSettings() {
 
 async function getBadgeState() {
   const settings = await getSettings();
-  const st = await ctx.store.get(["consoleCredits", "accountBudget", "usage"]);
+  const st = await ctx.store.get(["consoleCredits", "accountBudget"]);
   return badgeCore.computeBadgeState({
     settings,
     consoleCredits: st.consoleCredits,
     accountBudget: st.accountBudget,
-    usage: st.usage,
   });
 }
 
@@ -72,14 +71,8 @@ async function getState() {
     "accountBudgetError",
     "subscriptionPlan",
     "subscriptionPlanError",
-    "usage",
   ]);
   const badge = await getBadgeState();
-  const localUsage = st.usage?.[badgeCore.monthKey()] ?? {
-    prompt_tokens: 0,
-    completion_tokens: 0,
-    total_tokens: 0,
-  };
   return {
     ok: true,
     version: app.getVersion(),
@@ -89,7 +82,6 @@ async function getState() {
     settings: {
       warnPct: settings.warnPct,
       dangerPct: settings.dangerPct,
-      monthlyBudgetTokens: settings.monthlyBudgetTokens,
       lang: settings.lang ?? "system",
       theme: settings.theme ?? "system",
       alertsEnabled: settings.alertsEnabled !== false,
@@ -106,7 +98,6 @@ async function getState() {
       subscriptionPlan: st.subscriptionPlan ?? null,
       subscriptionPlanError: st.subscriptionPlanError ?? null,
     },
-    localUsage,
   };
 }
 
@@ -383,7 +374,7 @@ app.whenReady().then(async () => {
     const keys = Object.keys(changes);
     if (
       keys.some((k) =>
-        ["usage", "consoleCredits", "accountBudget", "subscriptionPlan", "settings"].includes(k)
+        ["consoleCredits", "accountBudget", "subscriptionPlan", "settings"].includes(k)
       )
     ) {
       updateBadge().catch((e) => console.error("[systral] updateBadge:", e));
@@ -419,18 +410,18 @@ async function runSmoke() {
     // store réel dans un tmp
     const tmp = path.join(os.tmpdir(), `systral-smoke-${Date.now()}.json`);
     const s = createStore(tmp);
-    await s.set({ someKey: "k", usage: { "2026-11": { total_tokens: 24 } } });
+    await s.set({ someKey: "k", demo: { n: 24 } });
     const s2 = createStore(tmp);
-    const got = await s2.get(["someKey", "usage"]);
-    check("store persist", got.someKey === "k" && got.usage["2026-11"].total_tokens === 24);
+    const got = await s2.get(["someKey", "demo"]);
+    check("store persist", got.someKey === "k" && got.demo.n === 24);
     fs.rmSync(tmp, { force: true });
 
-    // badge local
+    // sans source compte fraîche : pas de repli comptage local (retiré,
+    // comme sur Netstral) -> mode "none", badge vide
     const st = badgeCore.computeBadgeState({
-      settings: { monthlyBudgetTokens: 100, warnPct: 70, dangerPct: 90 },
-      usage: { "2026-11": { total_tokens: 24 } },
+      settings: { warnPct: 70, dangerPct: 90 },
     });
-    check("badge local 24%", st.mode === "local" && st.pct === 24 && st.color === "#1a7f37");
+    check("badge sans source compte -> none", st.mode === "none" && st.pct === null);
 
     // badge compte (vibe_budget prioritaire)
     const st2 = badgeCore.computeBadgeState({
@@ -440,7 +431,6 @@ async function runSmoke() {
         vibe: { usage_percentage: 42, initial_budget: 255, currency: "EUR", reset_at: "2026-12-01T00:00:00Z" },
         api: { usage_percentage: 1, initial_budget: 25.5, currency: "EUR", reset_at: "2026-12-01T00:00:00Z" },
       },
-      usage: {},
     });
     check("badge compte vibe 42%", st2.mode === "account" && st2.labelKey === "badge_plan_vibe" && st2.pct === 42);
 

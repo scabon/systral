@@ -20,10 +20,9 @@ const I18N_MESSAGES = {
     menu_console: "Console Mistral",
     menu_subscription: "Abonnement (admin)",
     conso_title: "Consommation",
-    conso_local_fallback: "Comptage local (pas de cookie de session Mistral)",
-    conso_no_budget: "Aucun budget suivi pour l'instant.",
+    conso_no_budget: "Aucune donnée de compte pour l'instant.",
     conso_no_budget_hint:
-      "Cliquez sur « Se connecter » pour lire la conso réelle du compte, ou définissez un budget de tokens dans les réglages.",
+      "Cliquez sur « Se connecter » pour lire la conso réelle du compte.",
     refresh_in_progress: "Actualisation…",
     err_prefix: "Erreur :",
     ago_now: "à l'instant",
@@ -31,11 +30,9 @@ const I18N_MESSAGES = {
     ago_hour: "il y a {n} h",
     read_ago: "lu {ago}",
     amount_of: "{a} sur {b}",
-    tokens_of: "{a} tokens sur {b}",
     badge_plan_vibe: "plan Vibe",
     badge_allocation: "allocation API",
     badge_payg: "crédits PAYG",
-    badge_local: "comptage local",
     plan_label: "Type de plan",
     plan_free: "Gratuit",
     plan_pro: "Pro",
@@ -60,8 +57,6 @@ const I18N_MESSAGES = {
     proj_100_before: "À ce rythme, 100 % atteints dans ~{n} j (avant la réinitialisation)",
     proj_100_after: "À ce rythme, 100 % atteints dans ~{n} j (après la réinitialisation)",
     proj_100_none: "Aucune conso pour l'instant — 100 % hors de portée à ce rythme.",
-    local_title: "Systral ce mois-ci",
-    local_tokens: "Tokens (comptage local)",
     notif_title: "Systral — consommation à {pct} %",
     notif_body: "{label} : {pct} % du budget consommé ({amount}).",
     // réglages (dans le panneau)
@@ -100,9 +95,6 @@ const I18N_MESSAGES = {
     help_links_h: "Liens",
     help_links_sub: "Abonnement (admin.mistral.ai)",
     help_links_src: "Code source (GitHub scabon/systral)",
-    help_project_h: "Projet",
-    help_project_p:
-      "Projet personnel de la famille Cabon14 — compagnon desktop de Monstral (WearOS) et de Netstral (extension navigateur). Windows/macOS/Linux via Electron. Non publié sur les stores à ce stade.",
     // à propos (vue À propos, style wagonBAR : site / support / dons)
     about_tagline:
       "Application fenêtre pour suivre sa consommation Mistral : badge % sur la barre des tâches (natif) et raccourci vers chat.mistral.ai.",
@@ -130,10 +122,8 @@ const I18N_MESSAGES = {
     menu_console: "Mistral console",
     menu_subscription: "Subscription (admin)",
     conso_title: "Usage",
-    conso_local_fallback: "Local count (no Mistral session cookie)",
-    conso_no_budget: "No budget tracked yet.",
-    conso_no_budget_hint:
-      "Click \"Sign in\" to read the account's real usage, or set a token budget in the settings.",
+    conso_no_budget: "No account data yet.",
+    conso_no_budget_hint: "Click \"Sign in\" to read the account's real usage.",
     refresh_in_progress: "Refreshing…",
     err_prefix: "Error:",
     ago_now: "just now",
@@ -141,11 +131,9 @@ const I18N_MESSAGES = {
     ago_hour: "{n} h ago",
     read_ago: "read {ago}",
     amount_of: "{a} of {b}",
-    tokens_of: "{a} tokens of {b}",
     badge_plan_vibe: "Vibe plan",
     badge_allocation: "API allowance",
     badge_payg: "PAYG credits",
-    badge_local: "local count",
     plan_label: "Plan type",
     plan_free: "Free",
     plan_pro: "Pro",
@@ -170,8 +158,6 @@ const I18N_MESSAGES = {
     proj_100_before: "At this rate, 100 % reached in ~{n} d (before reset)",
     proj_100_after: "At this rate, 100 % reached in ~{n} d (after reset)",
     proj_100_none: "No usage yet — 100 % out of reach at this rate.",
-    local_title: "Systral this month",
-    local_tokens: "Tokens (local count)",
     notif_title: "Systral — usage at {pct} %",
     notif_body: "{label}: {pct} % of the budget used ({amount}).",
     set_title: "Settings",
@@ -208,9 +194,6 @@ const I18N_MESSAGES = {
     help_links_h: "Links",
     help_links_sub: "Subscription (admin.mistral.ai)",
     help_links_src: "Source code (GitHub scabon/systral)",
-    help_project_h: "Project",
-    help_project_p:
-      "Cabon14 family personal project — desktop companion of Monstral (WearOS) and Netstral (browser extension). Windows/macOS/Linux via Electron. Not published on stores yet.",
     about_tagline:
       "Windowed app to track your Mistral usage, with a % badge on the taskbar (native) and a shortcut to chat.mistral.ai.",
     about_note:
