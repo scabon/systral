@@ -478,6 +478,49 @@ async function runSmoke() {
       budget.pickSessionCookies(c2).length === 1 &&
         budget.cookiesToHeader(budget.pickSessionCookies(c2)) === "ory_session_test=y"
     );
+    // layout des vues doc : .doc doit occuper toute la hauteur de la fenêtre
+    // (régression : max-height fixe 420px sur .doc dans panel.css)
+    const w = ctx.windows?.panel;
+    if (w && !w.isDestroyed()) {
+      if (w.webContents.isLoading()) {
+        await new Promise((r) => w.webContents.once("did-finish-load", r));
+      }
+      await w.webContents.executeJavaScript(
+        `window.__got = []; window.systral.onShowView((v) => window.__got.push(v)); "espion ok"`
+      );
+      ctx.windows.openPanel("changelog"); // envoie panel:showView=changelog
+      await new Promise((r) => setTimeout(r, 400)); // laisse load()/render finir
+      w.webContents.send("panel:showView", "changelog"); // envoi manuel de secours
+      await new Promise((r) => setTimeout(r, 200));
+      const m = await w.webContents.executeJavaScript(`(() => {
+        const doc = document.getElementById("changelogContent");
+        const mainEl = document.querySelector("main");
+        const out = {
+          winH: window.innerHeight,
+          mainH: Math.round(mainEl.getBoundingClientRect().height),
+          docH: Math.round(doc.getBoundingClientRect().height),
+          docScrollH: doc.scrollHeight,
+          viewClass: document.getElementById("view-changelog").className,
+          hasApi: typeof window.systral,
+          hasShowView: typeof showView,
+          kids: doc.childElementCount,
+          got: window.__got,
+        };
+        // diagnostic : si l'IPC n'a pas abouti, on force la vue directement
+        if (out.docH === 0 && typeof showView === "function") {
+          showView("changelog");
+          out.docH_direct = Math.round(doc.getBoundingClientRect().height);
+        }
+        return out;
+      })()`);
+      check(
+        "layout vue changelog pleine hauteur",
+        m.docH > 420 && m.docH >= m.mainH - 90,
+        JSON.stringify(m)
+      );
+    } else {
+      check("layout vue changelog pleine hauteur", false, "fenêtre panneau absente");
+    }
   } catch (err) {
     check("smoke exception", false, String(err));
   }

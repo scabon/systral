@@ -54,12 +54,15 @@ function createWindows(ctx) {
     },
 
     openPanel(view) {
+      // Sans vue demandée (jump list « Panneau », clic icône dock, clic sur
+      // une notification), on revient toujours à la vue principale — sinon
+      // la fenêtre restait sur la vue courante (ex. changelog) et l'action
+      // « Panneau » semblait ne rien faire.
+      if (!view) view = "main";
       const win = ensurePanel();
-      if (view) {
-        const send = () => win.webContents.send("panel:showView", view);
-        if (win.webContents.isLoading()) win.webContents.once("did-finish-load", send);
-        else send();
-      }
+      const send = () => win.webContents.send("panel:showView", view);
+      if (win.webContents.isLoading()) win.webContents.once("did-finish-load", send);
+      else send();
       win.show();
       if (win.isMinimized()) win.restore();
       win.focus();

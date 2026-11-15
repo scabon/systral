@@ -47,7 +47,10 @@
 
 body {
   width: 100%;
-  min-height: 100vh;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden; /* tout le scroll passe par <main> */
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 13px;
   color: var(--text);
@@ -56,6 +59,7 @@ body {
 
 header {
   position: relative;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -133,6 +137,9 @@ header {
 }
 
 main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   padding: 10px 12px 12px;
   display: flex;
   flex-direction: column;
@@ -412,6 +419,17 @@ button.mini:hover {
   gap: 10px;
 }
 
+/* Vues doc (réglages/aide/changelog/about) : elles remplissent toute la
+   hauteur restante de <main> pour que .doc scrolle sur toute la fenêtre.
+   #view-main garde sa hauteur naturelle : c'est <main> qui scrolle. */
+#view-settings,
+#view-help,
+#view-changelog,
+#view-about {
+  flex: 1;
+  min-height: 0;
+}
+
 /* .hidden doit gagner sur le display:flex des vues (spécificité ID) */
 #view-main.hidden,
 #view-settings.hidden,
@@ -514,7 +532,8 @@ button.mini:hover {
 /* ---- vues doc (changelog / about) ---- */
 
 .doc {
-  max-height: 420px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
 }
 
