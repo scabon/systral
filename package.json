@@ -1,6 +1,6 @@
 {
   "name": "systral",
-  "version": "0.2.1",
+  "version": "1.0.0",
   "description": "App fenêtre multiplateforme (Windows/macOS/Linux) pour suivre sa consommation Mistral : fenêtre avec le statut, badge % natif sur la barre des tâches (Windows) / dock (macOS), raccourci vers chat.mistral.ai, connexion compte par fenêtre intégrée.",
   "author": "Cabon14",
   "main": "src/main/main.js",
@@ -38,7 +38,9 @@
       }
     ],
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "icon": "assets/icons/icon.ico"
     },
     "nsis": {
@@ -47,12 +49,17 @@
       "allowToChangeInstallationDirectory": true
     },
     "mac": {
-      "target": ["dmg"],
+      "target": [
+        "dmg"
+      ],
       "icon": "assets/icons/icon-256.png",
       "category": "public.app-category.utilities"
     },
     "linux": {
-      "target": ["AppImage", "deb"],
+      "target": [
+        "AppImage",
+        "deb"
+      ],
       "icon": "assets/icons/icon-256.png",
       "category": "Utility"
     }

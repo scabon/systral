@@ -487,37 +487,43 @@ async function runSmoke() {
       if (w.webContents.isLoading()) {
         await new Promise((r) => w.webContents.once("did-finish-load", r));
       }
-      await w.webContents.executeJavaScript(
-        `window.__got = []; window.systral.onShowView((v) => window.__got.push(v)); "espion ok"`
-      );
+      // contenu long dans la vue changelog : la fenêtre doit monter au clamp
+      // max (680) et .doc occuper toute la hauteur en scrollant en interne
+      await w.webContents.executeJavaScript(`(() => {
+        const el = document.getElementById("changelogContent");
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < 40; i++) {
+          const h = document.createElement("h3");
+          h.textContent = "Entrée " + i;
+          const p = document.createElement("p");
+          p.textContent = "x".repeat(200);
+          frag.append(h, p);
+        }
+        el.append(frag);
+        return el.childElementCount;
+      })()`);
       ctx.windows.openPanel("changelog"); // envoie panel:showView=changelog
-      await new Promise((r) => setTimeout(r, 400)); // laisse load()/render finir
-      w.webContents.send("panel:showView", "changelog"); // envoi manuel de secours
-      await new Promise((r) => setTimeout(r, 200));
+      // attendre le resize auto : la fenêtre doit atteindre le clamp max (~680)
+      let sz = w.getContentSize();
+      const t1 = Date.now();
+      while (sz[1] < 670 && Date.now() - t1 < 3000) {
+        await new Promise((r) => setTimeout(r, 200));
+        sz = w.getContentSize();
+      }
+      await new Promise((r) => setTimeout(r, 300)); // laisse load()/render finir
       const m = await w.webContents.executeJavaScript(`(() => {
         const doc = document.getElementById("changelogContent");
         const mainEl = document.querySelector("main");
-        const out = {
+        return {
           winH: window.innerHeight,
           mainH: Math.round(mainEl.getBoundingClientRect().height),
           docH: Math.round(doc.getBoundingClientRect().height),
           docScrollH: doc.scrollHeight,
-          viewClass: document.getElementById("view-changelog").className,
-          hasApi: typeof window.systral,
-          hasShowView: typeof showView,
-          kids: doc.childElementCount,
-          got: window.__got,
         };
-        // diagnostic : si l'IPC n'a pas abouti, on force la vue directement
-        if (out.docH === 0 && typeof showView === "function") {
-          showView("changelog");
-          out.docH_direct = Math.round(doc.getBoundingClientRect().height);
-        }
-        return out;
       })()`);
       check(
-        "layout vue changelog pleine hauteur",
-        m.docH > 420 && m.docH >= m.mainH - 90,
+        "layout vue doc longue: clamp 680 + .doc plein hauteur",
+        m.winH > 600 && m.docH >= m.mainH - 90 && m.docScrollH > m.docH + 100,
         JSON.stringify(m)
       );
       // resize auto de la fenêtre (panel:resize -> setContentSize, clamp min 480)
@@ -537,7 +543,7 @@ async function runSmoke() {
       ctx.windows.resizePanel(99999);
       check("resizePanel clamp max 680", Math.abs(w.getContentSize()[1] - 680) <= 8);
     } else {
-      check("layout vue changelog pleine hauteur", false, "fenêtre panneau absente");
+      check("layout vue doc longue: clamp 680 + .doc plein hauteur", false, "fenêtre panneau absente");
     }
   } catch (err) {
     check("smoke exception", false, String(err));
