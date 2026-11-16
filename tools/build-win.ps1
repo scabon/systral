@@ -39,7 +39,10 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'npm install failed' }
     }
 
-    if ($All -and -not $Install) { npm run dist } else { npm run dist:win }
+    # --publish never : electron-builder tente sinon une publication implicite
+    # (détection CI) qui échoue sans GH_TOKEN et fait échouer tout le build
+    # alors que l'installeur NSIS est déjà produit.
+    if ($All -and -not $Install) { npm run dist -- --publish never } else { npm run dist:win -- --publish never }
     if ($LASTEXITCODE -ne 0) { throw "electron-builder failed (exit $LASTEXITCODE)" }
 
     if ($Install) {

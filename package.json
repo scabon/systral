@@ -43,6 +43,15 @@
       ],
       "icon": "assets/icons/icon.ico"
     },
+    "appx": {
+      "identityName": "Cabon14.Systral",
+      "publisher": "CN=Cabon14",
+      "publisherDisplayName": "Cabon14",
+      "languages": [
+        "en-US",
+        "fr-FR"
+      ]
+    },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
