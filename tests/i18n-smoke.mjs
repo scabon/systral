@@ -35,6 +35,22 @@ check(
 I18N_MESSAGES.fr.test_only = "valeur-fr";
 check("clé présente en fr seul -> fallback fr", ten("test_only") === "valeur-fr");
 
+// Régression bandeau « connectez-vous » : {link} ne doit PAS être substitué
+// avant le split (sinon le "." après le lien se retrouve collé avant le lien :
+// "usage — .console.mistral.ai"). panel.js appelle t(key, { err }) SANS link.
+for (const lang of ["fr", "en"]) {
+  const t = makeT(lang);
+  for (const key of Object.keys(I18N_MESSAGES[lang]).filter((k) => I18N_MESSAGES[lang][k].includes("{link}"))) {
+    const rendered = t(key, { err: "ERR" });
+    const parts = rendered.split("{link}");
+    check(
+      `bandeau ${lang}/${key}: {link} préservé, ponctuation après`,
+      parts.length === 2 && parts[1].startsWith("."),
+      JSON.stringify(parts)
+    );
+  }
+}
+
 const pass = results.every(Boolean);
 console.log(pass ? "PASS" : "FAIL");
 process.exit(pass ? 0 : 1);

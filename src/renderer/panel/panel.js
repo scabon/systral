@@ -220,7 +220,9 @@ function render(state) {
       api.openExternal(link.href);
     });
     const key = err ? "session_error_connect" : "session_connect_hint";
-    const parts = t(key, { err: err ?? "", link: "" }).split("{link}");
+    // Ne pas substituer {link} : il doit rester dans la chaîne pour le split
+    // (sinon la ponctuation après le lien se retrouve collée AVANT le lien).
+    const parts = t(key, { err: err ?? "" }).split("{link}");
     accErrorEl.append(parts[0], link, parts[1] ?? "");
     accErrorEl.className = err ? "error" : "hint";
   } else {
