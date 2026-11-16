@@ -44,8 +44,8 @@ for (const lang of ["fr", "en"]) {
     const rendered = t(key, { err: "ERR" });
     const parts = rendered.split("{link}");
     check(
-      `bandeau ${lang}/${key}: {link} préservé, ponctuation après`,
-      parts.length === 2 && parts[1].startsWith("."),
+      `bandeau ${lang}/${key}: {link} préservé, ponctuation après (ou fin de phrase)`,
+      parts.length === 2 && (parts[1] === "" || /^[.,;:!?]/.test(parts[1])),
       JSON.stringify(parts)
     );
   }

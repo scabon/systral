@@ -202,29 +202,40 @@ function render(state) {
     accResetInEl.classList.add("hidden");
   }
 
-  // Bandeau « connectez-vous » dès qu'AUCUNE source compte n'est disponible ;
-  // avec le détail de l'erreur technique quand on en a une (style error),
-  // sinon simple invitation avec lien (style hint). Porté de Netstral c1a9e27.
+  // Bandeau :
+  // - hors mode account (aucune source compte lue) : « connectez-vous », avec
+  //   le détail de l'erreur technique si on en a une (style error), sinon
+  //   simple invitation avec lien (style hint). Porté de Netstral c1a9e27.
+  // - en mode account mais refresh échoué (réseau coupé, ex. dans le train) :
+  //   warn « les valeurs affichées sont les dernières connues » (port netstral
+  //   46b68a1). En mode account, une erreur de la sonde du plan ne déclenche
+  //   PAS le warning : seules les erreurs des sources du badge comptent
+  //   (port netstral 709396b).
   const hasAccountSource = b?.mode === "account";
   const err = hasAccountSource
-    ? null
-    : acc.consoleCreditsError ?? acc.accountBudgetError ?? acc.subscriptionPlanError ?? null;
+    ? (acc.consoleCreditsError ?? acc.accountBudgetError ?? null)
+    : (acc.consoleCreditsError ?? acc.accountBudgetError ?? acc.subscriptionPlanError ?? null);
+  const link = Object.assign(document.createElement("a"), {
+    href: "https://console.mistral.ai/",
+    textContent: "console.mistral.ai",
+  });
+  link.addEventListener("click", (e) => {
+    e.preventDefault();
+    api.openExternal(link.href);
+  });
   if (!hasAccountSource) {
     accErrorEl.innerHTML = "";
-    const link = Object.assign(document.createElement("a"), {
-      href: "https://console.mistral.ai/",
-      textContent: "console.mistral.ai",
-    });
-    link.addEventListener("click", (e) => {
-      e.preventDefault();
-      api.openExternal(link.href);
-    });
     const key = err ? "session_error_connect" : "session_connect_hint";
     // Ne pas substituer {link} : il doit rester dans la chaîne pour le split
     // (sinon la ponctuation après le lien se retrouve collée AVANT le lien).
     const parts = t(key, { err: err ?? "" }).split("{link}");
     accErrorEl.append(parts[0], link, parts[1] ?? "");
     accErrorEl.className = err ? "error" : "hint";
+  } else if (err) {
+    accErrorEl.innerHTML = "";
+    const parts = t("refresh_failed_cached", { err }).split("{link}");
+    accErrorEl.append(parts[0], link, parts[1] ?? "");
+    accErrorEl.className = "warn";
   } else {
     accErrorEl.className = "error hidden";
   }

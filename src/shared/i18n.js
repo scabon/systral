@@ -65,6 +65,10 @@ const I18N_MESSAGES = {
     err_no_plan: "Réponse reçue mais aucun nom de plan reconnu.",
     err_no_response: "Aucune réponse exploitable.",
     err_no_cookie: "Pas de cookie de session.",
+    // refresh échoué mais valeurs en cache (réseau coupé, ex. train) :
+    // {link} en fin de phrase, SANS point après (le split gère le lien)
+    refresh_failed_cached:
+      "Dernier rafraîchissement échoué ({err}) : les valeurs affichées sont les dernières connues. Reconnexion : {link}",
     proj_title: "Projection fin de période",
     proj_rate: "Rythme actuel : {r} %/jour ({e} j écoulés sur {p}, réinit dans {d} j)",
     proj_100_before: "À ce rythme, 100 % atteints dans ~{n} j (avant la réinitialisation)",
@@ -179,6 +183,10 @@ const I18N_MESSAGES = {
     err_no_plan: "Response received but no plan name recognized.",
     err_no_response: "No usable response.",
     err_no_cookie: "No session cookie.",
+    // refresh failed but cached values shown (network down, e.g. on a train):
+    // {link} at the end, NO trailing period (the split handles the link)
+    refresh_failed_cached:
+      "Last refresh failed ({err}): showing the last known values. Sign in again: {link}",
     proj_title: "End-of-period projection",
     proj_rate: "Current rate: {r} %/day ({e} of {p} days elapsed, reset in {d} d)",
     proj_100_before: "At this rate, 100 % reached in ~{n} d (before reset)",
