@@ -370,6 +370,37 @@ app.whenReady().then(async () => {
   if (bootAction) doAction(bootAction);
   else ctx.windows.openPanel();
 
+  // Mode outil de dev : --screenshot=<dir> sauve une capture de la fenêtre
+  // (webContents.capturePage, fiable quel que soit le z-order/DPI de l'écran)
+  // puis quitte. Utilisé par tools/screenshot.py pour les assets du store.
+  const shotArg = process.argv.find((a) => a.startsWith("--screenshot="));
+  if (shotArg) {
+    const dir = shotArg.slice("--screenshot=".length);
+    const win = ctx.windows.panel;
+    const name = bootAction ?? "panel";
+    const shoot = async () => {
+      try {
+        console.log("[systral] screenshot: attends render + resize auto…");
+        await new Promise((r) => setTimeout(r, 2000)); // render + resize auto
+        const img = await win.webContents.capturePage();
+        const file = path.join(dir, name + ".png");
+        fs.writeFileSync(file, img.toPNG());
+        console.log(`[systral] screenshot -> ${file}`);
+        app.exit(0);
+      } catch (e) {
+        console.error("[systral] screenshot failed:", e);
+        app.exit(1);
+      }
+    };
+    if (win.webContents.isLoading()) {
+      console.log("[systral] screenshot: page en chargement, attends did-finish-load");
+      win.webContents.once("did-finish-load", () => {
+        console.log("[systral] did-finish-load");
+        shoot();
+      });
+    } else shoot();
+  }
+
   ctx.store.onChanged((changes) => {
     const keys = Object.keys(changes);
     if (

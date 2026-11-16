@@ -1,0 +1,19 @@
+Track your Mistral usage at all times — right on the Windows taskbar.
+
+Systral shows the percentage of your Mistral account already used in the native taskbar badge (like Teams/Outlook notifications), plus a compact window that fits its content: amount in euros, plan, PAYG credits, reset date and end-of-period projection. One click on the icon opens chat.mistral.ai.
+
+Features:
+- Native % badge on the Windows taskbar (readable up to 99), with an option to turn it off
+- Compact window: usage, account, end-of-period projection, settings, help
+- Sign in to your Mistral account through an embedded console.mistral.ai window — no password or cookie to paste
+- No API key, no intermediary server: the session stays in the app's encrypted cookie jar, your data never leaves your machine
+- Automatic refresh every 30 minutes + manual refresh
+- Native notifications at the alert threshold and when the quota resets
+- Light and dark themes, in English and French
+- Windows, macOS and Linux (Electron)
+
+Privacy first: no analytics, no tracking, no account to create on the developer's side. The app only reads the billing of your own Mistral account (Vibe plan, API allowance, PAYG credits) through your session. The session cookie stays encrypted locally. Nothing is sent to anyone.
+
+One-time purchase of €1 — no subscription, no in-app purchases. The code is open source (MIT license) and the app can also be supported with voluntary donations (Liberapay, Tipeee).
+
+Systral is an independent tool, not affiliated with Mistral.
