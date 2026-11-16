@@ -175,9 +175,11 @@ async function refreshBudgetAndBadge() {
   // affichée (le panneau propose le bouton « Se connecter »).
   const connected = await auth.isConnected().catch(() => false);
   if (connected) {
+    const settings = await getSettings();
     await budget.refreshAccount({
       store: ctx.store,
       cookieFor: (url) => auth.getCookieHeader(url),
+      t: tFor(settings), // erreurs du bandeau traduites (port netstral 76cd6aa)
     });
   } else {
     await ctx.store.set({

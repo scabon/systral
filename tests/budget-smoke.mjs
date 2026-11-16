@@ -27,6 +27,12 @@ const check = (name, ok, extra = "") => {
 
 const COOKIE = "ory_session_abc=xyz; other=1";
 
+// t factice : rend "clé cle=valeur,..." pour pouvoir checker les clés err_*
+const tFake = (key, subs) =>
+  subs && Object.keys(subs).length
+    ? `${key} ${Object.entries(subs).map(([k, v]) => `${k}=${v}`).join(",")}`
+    : key;
+
 // --- cookiesToHeader (connexion intégrée : cookies lus dans le jar Electron) ---
 check(
   "cookiesToHeader",
@@ -110,13 +116,19 @@ check(
   const r401 = await fetchAccountBudget({
     fetchImpl: async () => ({ ok: false, status: 401, redirected: false, url: BUDGET_URL }),
     cookie: COOKIE,
+    t: tFake,
   });
-  check("401 -> erreur session", !r401.ok && r401.error.includes("401"), r401.error);
+  check(
+    "401 -> err_session_http avec status",
+    !r401.ok && r401.error.includes("err_session_http") && r401.error.includes("401"),
+    r401.error
+  );
   const rRedir = await fetchConsoleCredits({
     fetchImpl: async () => ({ ok: true, status: 200, redirected: true, url: "https://auth.mistral.ai/login" }),
     cookie: COOKIE,
+    t: tFake,
   });
-  check("redirect auth -> erreur session", !rRedir.ok && rRedir.error.includes("Session"), rRedir.error);
+  check("redirect auth -> err_session_redirect", !rRedir.ok && rRedir.error.includes("err_session_redirect"), rRedir.error);
 }
 
 // --- plan via trpc ---
@@ -141,11 +153,11 @@ check(
 {
   const dir = mkdtempSync(join(tmpdir(), "systral-test-"));
   const store = createStore(join(dir, "store.json"));
-  // sans cookie : tout échoue vite, erreurs écrites, pas de crash
-  const summary = await refreshAccount({ store, cookie: null });
-  check("sans cookie -> erreurs documentées", summary.consoleCreditsError === "Pas de cookie de session." && summary.accountBudget === null);
+  // sans cookie : tout échoue vite, erreurs (clés i18n) écrites, pas de crash
+  const summary = await refreshAccount({ store, cookie: null, t: tFake });
+  check("sans cookie -> err_no_cookie", summary.consoleCreditsError === "err_no_cookie" && summary.accountBudget === null);
   const st = await store.get(["consoleCreditsError", "accountBudgetError"]);
-  check("erreurs persistées dans le store", st.consoleCreditsError === "Pas de cookie de session." && st.accountBudgetError === "Pas de cookie de session.");
+  check("erreurs persistées dans le store", st.consoleCreditsError === "err_no_cookie" && st.accountBudgetError === "err_no_cookie");
 
   const fetchImpl = async (url) => {
     if (url === CREDITS_URL) {

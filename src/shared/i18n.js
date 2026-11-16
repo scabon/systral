@@ -52,6 +52,19 @@ const I18N_MESSAGES = {
     session_error_connect: "{err} Connectez-vous sur {link}.",
     session_connect_hint:
       "Connectez-vous à votre compte Mistral (bouton « Se connecter ») pour afficher votre consommation réelle — {link}.",
+    // erreurs de lecture du compte (budget.js, traduites via t injecté —
+    // port de netstral 76cd6aa : plus de français en dur côté main)
+    err_network: "Réseau : {msg}",
+    err_session_redirect: "Session Mistral absente/expirée (redirection vers la connexion).",
+    err_session_http: "Session Mistral absente/expirée (HTTP {status}).",
+    err_http: "HTTP {status}",
+    err_not_json: "Réponse non-JSON (session invalide ?)",
+    err_bad_format: "Format de réponse inattendu.",
+    err_bad_format_credits: "Format de réponse inattendu (crédits).",
+    err_no_budget: "Aucun budget exploitable dans la réponse.",
+    err_no_plan: "Réponse reçue mais aucun nom de plan reconnu.",
+    err_no_response: "Aucune réponse exploitable.",
+    err_no_cookie: "Pas de cookie de session.",
     proj_title: "Projection fin de période",
     proj_rate: "Rythme actuel : {r} %/jour ({e} j écoulés sur {p}, réinit dans {d} j)",
     proj_100_before: "À ce rythme, 100 % atteints dans ~{n} j (avant la réinitialisation)",
@@ -153,6 +166,19 @@ const I18N_MESSAGES = {
     session_error_connect: "{err} Sign in to {link}.",
     session_connect_hint:
       "Sign in to your Mistral account (\"Sign in\" button) to show your real usage — {link}.",
+    // account read errors (budget.js, translated via injected t —
+    // port of netstral 76cd6aa: no hardcoded French on the main side)
+    err_network: "Network: {msg}",
+    err_session_redirect: "Mistral session missing/expired (redirected to login).",
+    err_session_http: "Mistral session missing/expired (HTTP {status}).",
+    err_http: "HTTP {status}",
+    err_not_json: "Non-JSON response (invalid session?)",
+    err_bad_format: "Unexpected response format.",
+    err_bad_format_credits: "Unexpected response format (credits).",
+    err_no_budget: "No usable budget in the response.",
+    err_no_plan: "Response received but no plan name recognized.",
+    err_no_response: "No usable response.",
+    err_no_cookie: "No session cookie.",
     proj_title: "End-of-period projection",
     proj_rate: "Current rate: {r} %/day ({e} of {p} days elapsed, reset in {d} d)",
     proj_100_before: "At this rate, 100 % reached in ~{n} d (before reset)",

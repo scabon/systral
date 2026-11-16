@@ -55,7 +55,17 @@ function cookiesToHeader(cookies) {
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
 
-async function fetchJsonWithCookie({ fetchImpl = fetch, url, cookie }) {
+// t injecté (depuis main.js, selon la langue des réglages) pour traduire les
+// erreurs affichées dans le bandeau ; fallback = clé brute (tests Node).
+// Port de netstral 76cd6aa : plus de français en dur côté main.
+function makeTn(t) {
+  if (typeof t === "function") return t;
+  return (key, subs) =>
+    subs && Object.keys(subs).length ? `${key} ${JSON.stringify(subs)}` : key;
+}
+
+async function fetchJsonWithCookie({ fetchImpl = fetch, url, cookie, t }) {
+  const tn = makeTn(t);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 10000);
   // ne jamais sérialiser autre chose qu'une string dans le header Cookie
@@ -72,33 +82,34 @@ async function fetchJsonWithCookie({ fetchImpl = fetch, url, cookie }) {
       redirect: "follow",
     });
   } catch (err) {
-    return { ok: false, error: `Réseau : ${err.message}` };
+    return { ok: false, error: tn("err_network", { msg: err.message }) };
   } finally {
     clearTimeout(timer);
   }
   if (response.redirected && response.url.includes("auth.mistral.ai")) {
-    return { ok: false, error: "Session Mistral absente/expirée (redirigé vers la login)." };
+    return { ok: false, error: tn("err_session_redirect") };
   }
   if (response.status === 401 || response.status === 403) {
-    return { ok: false, error: `Session Mistral absente/expirée (HTTP ${response.status}).` };
+    return { ok: false, error: tn("err_session_http", { status: response.status }) };
   }
   if (!response.ok) {
-    return { ok: false, error: `HTTP ${response.status}` };
+    return { ok: false, error: tn("err_http", { status: response.status }) };
   }
   try {
     return { ok: true, json: await response.json() };
   } catch {
-    return { ok: false, error: "Réponse non-JSON (session invalide ?)" };
+    return { ok: false, error: tn("err_not_json") };
   }
 }
 
 // Crédits PAYG de la console.
-async function fetchConsoleCredits({ fetchImpl, cookie }) {
-  const res = await fetchJsonWithCookie({ fetchImpl, url: CREDITS_URL, cookie });
+async function fetchConsoleCredits({ fetchImpl, cookie, t }) {
+  const tn = makeTn(t);
+  const res = await fetchJsonWithCookie({ fetchImpl, url: CREDITS_URL, cookie, t });
   if (!res.ok) return res;
   const data = res.json;
   if (!data || typeof data !== "object" || Array.isArray(data)) {
-    return { ok: false, error: "Format de réponse inattendu (credits)." };
+    return { ok: false, error: tn("err_bad_format_credits") };
   }
   const num = (v) => (typeof v === "number" ? v : null);
   const wallet = num(data.wallet_amount);
@@ -128,12 +139,13 @@ async function fetchConsoleCredits({ fetchImpl, cookie }) {
 // Budget de l'abonnement. Réponse réelle (cf. projects/mistral-billing-api.md) :
 //   { ..., api_budget: {...}, vibe_budget: {...} } — le %/budget du plan Vibe
 //   vit dans vibe_budget ; le top-level ne reflète que l'allocation API.
-async function fetchAccountBudget({ fetchImpl, cookie }) {
-  const res = await fetchJsonWithCookie({ fetchImpl, url: BUDGET_URL, cookie });
+async function fetchAccountBudget({ fetchImpl, cookie, t }) {
+  const tn = makeTn(t);
+  const res = await fetchJsonWithCookie({ fetchImpl, url: BUDGET_URL, cookie, t });
   if (!res.ok) return res;
   const data = res.json?.result?.data?.json ?? res.json?.result?.data ?? null;
   if (!data || typeof data !== "object") {
-    return { ok: false, error: "Format de réponse inattendu." };
+    return { ok: false, error: tn("err_bad_format") };
   }
   const pick = (o) =>
     o && typeof o === "object" && typeof o.usage_percentage === "number"
@@ -153,20 +165,22 @@ async function fetchAccountBudget({ fetchImpl, cookie }) {
     rawPreview: safePreview(data),
   };
   if (!record.vibe && !record.api) {
-    return { ok: false, error: "Aucun budget exploitable dans la réponse." };
+    return { ok: false, error: tn("err_no_budget") };
   }
   return { ok: true, accountBudget: record };
 }
 
 // Sonde les procédures local-trpc de la famille subscriptions/info pour
 // extraire le palier du compte.
-async function fetchSubscriptionPlan({ fetchImpl, cookie }) {
+async function fetchSubscriptionPlan({ fetchImpl, cookie, t }) {
+  const tn = makeTn(t);
   let lastError = null;
   for (const proc of SUBSCRIPTION_PROCS) {
     const res = await fetchJsonWithCookie({
       fetchImpl,
       url: subscriptionUrl(proc),
       cookie,
+      t,
     });
     if (!res.ok) {
       lastError = res.error;
@@ -175,7 +189,7 @@ async function fetchSubscriptionPlan({ fetchImpl, cookie }) {
     const data =
       res.json?.result?.data?.json ?? res.json?.result?.data ?? res.json ?? null;
     if (!data || typeof data !== "object") {
-      lastError = "Format de réponse inattendu.";
+      lastError = tn("err_bad_format");
       continue;
     }
     const strings = flattenStrings(data);
@@ -190,15 +204,16 @@ async function fetchSubscriptionPlan({ fetchImpl, cookie }) {
       rawPreview: safePreview(data),
     };
     if (found) return { ok: true, subscriptionPlan: record };
-    lastError = "Réponse reçue mais aucun nom de plan reconnu.";
+    lastError = tn("err_no_plan");
   }
-  return { ok: false, error: lastError ?? "Aucune réponse exploitable." };
+  return { ok: false, error: lastError ?? tn("err_no_response") };
 }
 
 // Rafraîchit les trois sources "compte" dans le store et renvoie le résumé.
 // `cookie` (string) ou `cookieFor(url)` (fonction, ex. cookie jar par
 // sous-domaine) ; sans cookie, tout échoue vite et le badge retombe en local.
-async function refreshAccount({ store, fetchImpl = fetch, cookie, cookieFor }) {
+async function refreshAccount({ store, fetchImpl = fetch, cookie, cookieFor, t }) {
+  const tn = makeTn(t);
   // cookieFor est ASYNC (ex. auth.getCookieHeader lit le jar Electron) :
   // toujours l'await — un Promise passée telle quelle dans le header Cookie
   // sérialiserait en "[object Promise]" et le BFF répondrait 401.
@@ -206,10 +221,11 @@ async function refreshAccount({ store, fetchImpl = fetch, cookie, cookieFor }) {
     typeof cookieFor === "function" ? await cookieFor(url) : cookie;
   const creditsCookie = await forUrl(CREDITS_URL);
   const budgetCookie = await forUrl(BUDGET_URL);
+  const noCookie = () => Promise.resolve({ ok: false, error: tn("err_no_cookie") });
   const [creditsRes, adminRes, planRes] = await Promise.allSettled([
-    typeof creditsCookie === "string" && creditsCookie ? fetchConsoleCredits({ fetchImpl, cookie: creditsCookie }) : Promise.resolve({ ok: false, error: "Pas de cookie de session." }),
-    typeof budgetCookie === "string" && budgetCookie ? fetchAccountBudget({ fetchImpl, cookie: budgetCookie }) : Promise.resolve({ ok: false, error: "Pas de cookie de session." }),
-    typeof budgetCookie === "string" && budgetCookie ? fetchSubscriptionPlan({ fetchImpl, cookie: budgetCookie }) : Promise.resolve({ ok: false, error: "Pas de cookie de session." }),
+    typeof creditsCookie === "string" && creditsCookie ? fetchConsoleCredits({ fetchImpl, cookie: creditsCookie, t }) : noCookie(),
+    typeof budgetCookie === "string" && budgetCookie ? fetchAccountBudget({ fetchImpl, cookie: budgetCookie, t }) : noCookie(),
+    typeof budgetCookie === "string" && budgetCookie ? fetchSubscriptionPlan({ fetchImpl, cookie: budgetCookie, t }) : noCookie(),
   ]);
   const out = {};
   const apply = (key, errKey, r) => {
