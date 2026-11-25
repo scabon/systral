@@ -306,27 +306,35 @@ for (const size of [16, 32, 48, 128, 256]) {
   console.log(`wrote ${out}`);
 }
 
-// icon.ico (entrée 256 px en PNG embarqué — ICO moderne, valide depuis Vista) :
-// sert pour la jump list Windows (les entrées PNG y sont ignorées) et pour
-// electron-builder (win.icon préfère un .ico).
+// icon.ico MULTI-TAILLES (16/32/48/256, PNG embarqué par entrée — ICO moderne,
+// valide depuis Vista). Indispensable pour la barre des tâches Windows : un .ico
+// à seule entrée 256 px fait afficher un carré blanc dans la taskbar (testé
+// 2026-11-26). Sert aussi à electron-builder (win.icon préfère un .ico).
 {
-  const png = readFileSync(join(OUT_DIR, "icon-256.png"));
-  const ico = Buffer.alloc(22 + png.length);
+  const sizes = [16, 32, 48, 256];
+  const pngs = sizes.map((s) => readFileSync(join(OUT_DIR, `icon-${s}.png`)));
+  const headerSize = 6 + 16 * sizes.length;
+  const ico = Buffer.alloc(headerSize + pngs.reduce((n, p) => n + p.length, 0));
   ico.writeUInt16LE(0, 0); // reserved
   ico.writeUInt16LE(1, 2); // type = icon
-  ico.writeUInt16LE(1, 4); // count
-  ico[6] = 0; // width 256 -> 0
-  ico[7] = 0; // height 256 -> 0
-  ico[8] = 0; // colors
-  ico[9] = 0; // reserved
-  ico.writeUInt16LE(1, 10); // planes
-  ico.writeUInt16LE(32, 12); // bitcount
-  ico.writeUInt32LE(png.length, 14); // bytesInRes
-  ico.writeUInt32LE(22, 18); // imageOffset
-  png.copy(ico, 22);
+  ico.writeUInt16LE(sizes.length, 4); // count
+  let offset = headerSize;
+  sizes.forEach((s, i) => {
+    const e = 6 + i * 16;
+    ico[e] = s === 256 ? 0 : s; // width (256 -> 0)
+    ico[e + 1] = s === 256 ? 0 : s; // height
+    ico[e + 2] = 0; // colors
+    ico[e + 3] = 0; // reserved
+    ico.writeUInt16LE(1, e + 4); // planes
+    ico.writeUInt16LE(32, e + 6); // bitcount
+    ico.writeUInt32LE(pngs[i].length, e + 8); // bytesInRes
+    ico.writeUInt32LE(offset, e + 12); // imageOffset
+    pngs[i].copy(ico, offset);
+    offset += pngs[i].length;
+  });
   const out = join(OUT_DIR, "icon.ico");
   writeFileSync(out, ico);
-  console.log(`wrote ${out}`);
+  console.log(`wrote ${out} (${sizes.join("/")} px)`);
 }
 
 // --- Icônes d'actions pour la jump list Windows (assets/icons/actions/) ---
