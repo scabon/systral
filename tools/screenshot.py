@@ -2,8 +2,9 @@
 
 Drives the packaged exe (dist/win-unpacked/Systral.exe — run `npm run dist:win`
 first) with a demo userData: a seeded systral-store.json (Vibe budget at 46 %,
-plan Pro, fresh records) + a fake ory_session_* cookie (tools/seed-cookie.cjs)
-so the window shows the "connected" state. Each shot is one run of the exe with
+plan Pro, fresh records) + fake OAuth tokens (tools/seed-oauth.cjs, expired so
+no network call happens) so the window shows the "connected" state. Each shot
+is one run of the exe with
 `--screenshot=<dir>` (webContents.capturePage in main.js — reliable whatever
 the screen z-order/DPI) optionally combined with `--systral-action=<view>`
 (relayed by the single-instance lock). The raw capture is centred on a
@@ -30,7 +31,7 @@ from PIL import Image, ImageDraw, ImageFilter
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(REPO, "dist", "win-unpacked", "Systral.exe")
 ELECTRON = os.path.join(REPO, "node_modules", "electron", "dist", "electron.exe")
-SEED_COOKIE = os.path.join(REPO, "tools", "seed-cookie.cjs")
+SEED_OAUTH = os.path.join(REPO, "tools", "seed-oauth.cjs")
 OUT_DIR = os.path.join(REPO, "store", "screenshots")
 
 W, H = 1920, 1080  # Microsoft Store screenshot size
@@ -73,7 +74,7 @@ def seed_store(userdata, lang, theme):
         },
         "accountBudget": {
             "fetchedAt": now,
-            "source": "admin-budget",
+            "source": "api-budget",
             "vibe": {
                 "usage_percentage": 46,
                 "initial_budget": 255,
@@ -89,7 +90,7 @@ def seed_store(userdata, lang, theme):
         },
         "consoleCredits": {
             "fetchedAt": now,
-            "source": "console-credits",
+            "source": "api-credits",
             "wallet_amount": 0,
             "credit_notes_amount": 0,
             "ongoing_usage_balance": 0,
@@ -100,7 +101,7 @@ def seed_store(userdata, lang, theme):
         },
         "subscriptionPlan": {
             "fetchedAt": now,
-            "source": "admin-trpc:demo",
+            "source": "api-subscription:demo",
             "plan": "pro",
             "planRaw": "pro",
         },
@@ -180,9 +181,10 @@ def main():
     userdata = tempfile.mkdtemp(prefix="systral-shots-")
     tmpout = tempfile.mkdtemp(prefix="systral-raw-")
     try:
-        # faux cookie de session (état « connecté ») une fois pour tout le userData
+        # faux tokens OAuth (état « connecté », expirés -> aucun appel réseau)
+        # une fois pour tout le userData
         subprocess.run(
-            [ELECTRON, SEED_COOKIE, "--user-data-dir=" + userdata, "--no-sandbox"],
+            [ELECTRON, SEED_OAUTH, "--user-data-dir=" + userdata, "--no-sandbox"],
             cwd=REPO, capture_output=True, timeout=60,
         )
         for theme, lang, view, fname in SHOTS:

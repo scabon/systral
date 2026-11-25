@@ -12,13 +12,6 @@ const PLAN_PATTERNS = [
   [/(payg|pay[- ]as[- ]you[- ]go)/i, "payg"],
 ];
 
-const SUBSCRIPTION_PROCS = [
-  "billing.subscriptions.current",
-  "billing.subscription",
-  "billing.subscriptions.list",
-  "billing.info",
-];
-
 // Aplati un objet JSON en "chemin.pointé=valeur" pour les chaînes (profondeur 5).
 function flattenStrings(obj, prefix = "", depth = 0, out = {}) {
   if (depth > 5 || !obj || typeof obj !== "object") return out;
@@ -63,7 +56,6 @@ function classifyPlan(strings) {
 
 const SystralPlansApi = {
   PLAN_PATTERNS,
-  SUBSCRIPTION_PROCS,
   flattenStrings,
   flattenNumeric,
   classifyPlan,

@@ -1,7 +1,7 @@
 // Systral - store persistant JSON (remplace chrome.storage.local de Netstral).
 // Aucune dépendance Electron : le chemin du fichier est injecté, le module
 // est testable en Node pur. Écriture atomique (tmp + rename), droits 600
-// sur POSIX (le fichier contient la clé API et le cookie de session).
+// sur POSIX (le fichier contient la clé API et les jetons OAuth chiffrés).
 
 const fs = require("node:fs");
 const path = require("node:path");

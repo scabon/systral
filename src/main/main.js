@@ -2,8 +2,9 @@
 // App fenêtre multiplateforme : fenêtre panneau (conso/réglages) ouverte au
 // démarrage + badge natif de la barre des tâches (Windows : nombre via
 // app.setBadgeCount ; macOS : texte sur le dock). Plus de systray.
-// BYOK : la clé API (et l'éventuel cookie de session) ne sortent jamais
-// de la machine (store JSON en userData, droits 600).
+// BYOK : la clé API ne sort jamais de la machine ; les jetons OAuth du compte
+// Mistral sont stockés chiffrés (safeStorage) dans le store JSON (userData,
+// droits 600).
 //
 //   npm start          lance l'app (fenêtre ouverte)
 //   npm run smoke      electron . --smoke : auto-vérification sans GUI
@@ -168,17 +169,16 @@ async function updateBadge() {
 // ---------- conso réelle du compte ----------
 
 async function refreshBudgetAndBadge() {
-  // Cookies lus dans le cookie jar de l'app (fenêtre de connexion intégrée)
-  // — jamais stockés dans notre store JSON. Le header est construit par URL
-  // cible (les cookies host-only de console.mistral.ai ne partent qu'à
-  // console, etc.). Non connecté = on saute les appels compte sans erreur
-  // affichée (le panneau propose le bouton « Se connecter »).
-  const connected = await auth.isConnected().catch(() => false);
-  if (connected) {
+  // Access token OIDC (device flow, stocké chiffré via safeStorage) envoyé en
+  // Bearer à api.mistral.ai — jamais de cookie de session. Non connecté =
+  // on saute les appels compte sans erreur affichée (le panneau propose le
+  // bouton « Se connecter »).
+  const token = await auth.ensureAccessToken().catch(() => null);
+  if (token) {
     const settings = await getSettings();
     await budget.refreshAccount({
       store: ctx.store,
-      cookieFor: (url) => auth.getCookieHeader(url),
+      token,
       t: tFor(settings), // erreurs du bandeau traduites (port netstral 76cd6aa)
     });
   } else {
@@ -344,6 +344,7 @@ app.whenReady().then(async () => {
   if (!hasInstanceLock) return;
   const storePath = path.join(app.getPath("userData"), "systral-store.json");
   ctx.store = createStore(storePath);
+  auth.bindStore(ctx.store);
   ctx.windows = createWindows(ctx);
 
   ctx.getState = getState;
@@ -467,7 +468,8 @@ async function runSmoke() {
     });
     check("badge compte vibe 42%", st2.mode === "account" && st2.labelKey === "badge_plan_vibe" && st2.pct === 42);
 
-    // budget avec fetch mocké : header Cookie + parsing vibe_budget
+    // budget avec fetch mocké : header Bearer + parsing vibe_budget (JSON plat
+    // de GET api.mistral.ai/v1/billing/budget)
     const calls = [];
     const mockFetch = async (url, opts) => {
       calls.push({ url, opts });
@@ -477,30 +479,43 @@ async function runSmoke() {
         redirected: false,
         url,
         json: async () => ({
-          result: { data: { json: { api_budget: { usage_percentage: 0.1, initial_budget: 25.5 }, vibe_budget: { usage_percentage: 42, initial_budget: 255, currency: "EUR" } } } },
+          api_budget: { usage_percentage: 0.1, initial_budget: 25.5 },
+          vibe_budget: { usage_percentage: 42, initial_budget: 255, currency: "EUR" },
         }),
       };
     };
-    const r = await budget.fetchAccountBudget({ fetchImpl: mockFetch, cookie: "ory_session_x=1" });
+    const r = await budget.fetchAccountBudget({ fetchImpl: mockFetch, token: "tok123" });
     check(
-      "budget vibe_budget + cookie header",
-      r.ok && r.accountBudget.vibe.usage_percentage === 42 && calls[0].opts.headers.Cookie === "ory_session_x=1"
+      "budget vibe_budget + Bearer header",
+      r.ok &&
+        r.accountBudget.vibe.usage_percentage === 42 &&
+        calls[0].url === budget.API_BUDGET_URL &&
+        calls[0].opts.headers.Authorization === "Bearer tok123"
     );
 
-    // piège __cf_bm : posé sur .mistral.ai dès la 1re réponse, même sans
-    // session — la détection de connexion ne doit retenir que ory_session_*
-    const { session } = require("electron");
-    const ses = session.fromPartition("systral-smoke"); // partition mémoire, jetable
-    await ses.cookies.set({ url: auth.TARGET_URL, name: "__cf_bm", value: "x", domain: ".mistral.ai" });
-    const c1 = await ses.cookies.get({ url: auth.TARGET_URL });
-    check("__cf_bm seul -> non connecté", budget.pickSessionCookies(c1).length === 0);
-    await ses.cookies.set({ url: auth.TARGET_URL, name: "ory_session_test", value: "y", domain: ".mistral.ai" });
-    const c2 = await ses.cookies.get({ url: auth.TARGET_URL });
+    // oauth : stockage chiffré (identity ici) + ensureAccessToken (refresh mocké)
+    const oauth = require("./oauth.js");
+    const tmpStore = createStore(path.join(os.tmpdir(), `systral-smoke-oauth-${Date.now()}.json`));
+    const enc = (s) => Buffer.from(s, "utf8").toString("base64");
+    const dec = (s) => Buffer.from(s, "base64").toString("utf8");
+    let refreshCalls = 0;
+    const mockFetch2 = async (url, opts) => {
+      refreshCalls++;
+      const body = JSON.stringify({ access_token: "new-access", refresh_token: "new-refresh", expires_in: 3600 });
+      return { ok: true, status: 200, json: async () => JSON.parse(body), text: async () => body };
+    };
+    await tmpStore.set({ oauth: { access: enc("old-access"), refresh: enc("old-refresh"), expiry: Date.now() - 1000 } });
+    const tok = await oauth.ensureAccessToken({ store: tmpStore, encrypt: enc, decrypt: dec, fetchImpl: mockFetch2 });
+    const saved = await tmpStore.get("oauth");
     check(
-      "ory_session_* -> connecté + header",
-      budget.pickSessionCookies(c2).length === 1 &&
-        budget.cookiesToHeader(budget.pickSessionCookies(c2)) === "ory_session_test=y"
+      "ensureAccessToken renouvelle via refresh et persiste chiffré",
+      tok === "new-access" && refreshCalls === 1 && dec(saved.oauth.access) === "new-access"
     );
+    const tok2 = await oauth.ensureAccessToken({ store: tmpStore, encrypt: enc, decrypt: dec, fetchImpl: mockFetch2 });
+    check("ensureAccessToken réutilise le token valide (pas d'appel)", tok2 === "new-access" && refreshCalls === 1);
+    await tmpStore.set({ oauth: null });
+    const tok3 = await oauth.ensureAccessToken({ store: tmpStore, encrypt: enc, decrypt: dec, fetchImpl: mockFetch2 });
+    check("ensureAccessToken sans tokens -> null", tok3 === null && refreshCalls === 1);
     // resize auto : openPanel() -> showView "main" via IPC -> le renderer
     // renvoie la hauteur naturelle de la vue -> la fenêtre quitte sa hauteur
     // initiale (620). Attente en boucle (max 3 s) : rAF + IPC varient.
@@ -587,23 +602,35 @@ async function runSmoke() {
 }
 
 // ---------- probe (electron . --probe) ----------
-// Diagnostic : lit le cookie jar persist:mistral (noms uniquement, jamais
-// les valeurs) et appelle les endpoints de facturation avec (a) tous les
-// cookies du domaine, (b) la session seule — réponses sanitizées (les
-// chaînes sont remplacées par <str:N>). À lancer app quittée proprement
-// (les cookies sont alors flushés sur disque).
+// Diagnostic : lit le token OAuth stocké (jamais sa valeur) et appelle les
+// endpoints de facturation api.mistral.ai en Bearer — réponses sanitizées
+// (les chaînes sont remplacées par <str:N>). Sans token, tente quand même
+// (401 attendu) pour cartographier les routes.
 
 async function runProbe() {
-  const ses = require("electron").session.fromPartition(auth.MISTRAL_PARTITION);
-  const all = await ses.cookies.get({ url: auth.TARGET_URL });
+  const tokens = await (async () => {
+    try {
+      const oauth = require("./oauth.js");
+      const { safeStorage } = require("electron");
+      const dec = (s) => {
+        try {
+          const buf = Buffer.from(s, "base64");
+          return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString("utf8");
+        } catch {
+          return "";
+        }
+      };
+      return await oauth.loadTokens({ store: ctx.store, decrypt: dec });
+    } catch {
+      return null;
+    }
+  })();
   console.log(
-    "cookies:",
-    JSON.stringify(
-      all.map((c) => ({ name: c.name, domain: c.domain, hostOnly: c.hostOnly }))
-    )
+    "tokens:",
+    tokens ? `access=<str:${tokens.accessToken.length}> refresh=<str:${tokens.refreshToken.length}> expiry=${new Date(tokens.expiry).toISOString()}` : "aucun"
   );
-  const sess = budget.pickSessionCookies(all);
-  console.log("session cookies:", sess.length);
+  const token = await auth.ensureAccessToken().catch(() => null);
+  console.log("ensureAccessToken:", token ? `<str:${token.length}>` : "null");
 
   const sanitize = (v, d = 0) => {
     if (v == null || typeof v === "number" || typeof v === "boolean") return v;
@@ -618,25 +645,19 @@ async function runProbe() {
   };
 
   const urls = {
-    credits: budget.CREDITS_URL,
-    budget: budget.BUDGET_URL,
-    plan: "https://admin.mistral.ai/api/local-trpc/billing.info?input=" +
-      encodeURIComponent('{"json":null,"meta":{"values":["undefined"],"v":1}}'),
+    budget: budget.API_BUDGET_URL,
+    subscription: budget.API_SUBSCRIPTION_URL,
+    credits: budget.API_CREDITS_URL,
   };
   for (const [name, url] of Object.entries(urls)) {
-    for (const [label, header] of [
-      ["all-cookies", budget.cookiesToHeader(all)],
-      ["session-only", budget.cookiesToHeader(sess)],
-    ]) {
-      try {
-        const r = await budget.fetchJsonWithCookie({ url, cookie: header });
-        console.log(
-          `--- ${name} [${label}] ok=${r.ok} status-err=${r.error ?? "-"} body=`,
-          JSON.stringify(sanitize(r.json ?? null)).slice(0, 600)
-        );
-      } catch (e) {
-        console.log(`--- ${name} [${label}] EXC ${e.message}`);
-      }
+    try {
+      const r = await budget.fetchJsonWithBearer({ url, token });
+      console.log(
+        `--- ${name} ok=${r.ok} err=${r.error ?? "-"} status=${r.status ?? "-"} body=`,
+        JSON.stringify(sanitize(r.json ?? null)).slice(0, 600)
+      );
+    } catch (e) {
+      console.log(`--- ${name} EXC ${e.message}`);
     }
   }
   app.exit(0);

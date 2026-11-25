@@ -12,15 +12,31 @@ function registerIpc(ctx) {
 
 
 
-  // Connexion au compte Mistral : fenêtre intégrée sur console.mistral.ai,
-  // le cookie de session reste dans le cookie jar chiffré de l'app.
+  // Connexion au compte Mistral : device flow OAuth2 (comme monstral) —
+  // le navigateur par défaut s'ouvre sur la page de vérification, l'app
+  // polle le token endpoint en arrière-plan. Les tokens sont stockés
+  // chiffrés (safeStorage), jamais copiés ailleurs.
   ipcMain.handle("auth:status", async () => ({
     connected: await ctx.auth.isConnected(),
   }));
   ipcMain.handle("auth:login", async () => {
-    const ok = await ctx.auth.login();
-    if (ok) await ctx.refreshBudgetAndBadge();
-    return { ok, connected: await ctx.auth.isConnected() };
+    const start = await ctx.auth.startLogin();
+    if (!start.pending) return { ok: false, error: "no-flow" };
+    // poll en arrière-plan : à la fin, refresh + notification des fenêtres
+    start.promise
+      .then(async (ok) => {
+        if (ok) await ctx.refreshBudgetAndBadge();
+        ctx.windows.broadcast("auth:changed", { connected: ok });
+      })
+      .catch(() => {});
+    return {
+      ok: true,
+      pending: true,
+      userCode: start.userCode ?? null,
+      verificationUri: start.verificationUri ?? null,
+      expiresIn: start.expiresIn ?? null,
+      connected: await ctx.auth.isConnected(),
+    };
   });
   ipcMain.handle("auth:logout", async () => {
     await ctx.auth.logout();
@@ -32,6 +48,7 @@ function registerIpc(ctx) {
       accountBudgetError: null,
       subscriptionPlanError: null,
     });
+    ctx.windows.broadcast("auth:changed", { connected: false });
     await ctx.refreshBudgetAndBadge();
     return { ok: true, connected: false };
   });

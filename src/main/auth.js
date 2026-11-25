@@ -1,106 +1,135 @@
-// Systral - connexion au compte Mistral SANS copier-coller de cookie.
+// Systral - connexion au compte Mistral SANS copier-coller de cookie ni
+// fenêtre intégrée : **device flow OAuth2 (RFC 8628)**, comme monstral.
 //
-// Le BFF de facturation (admin.mistral.ai/api/local-trpc/*) n'accepte que le
-// cookie de session Ory (domaine .mistral.ai) : un Bearer OAuth est ignoré
-// (302 vers le login, vérifié le 2026-11-11), et api.mistral.ai n'expose
-// aucune route d'usage pour une clé standard. Seule la session navigateur
-// convient.
+// Le navigateur PAR DÉFAUT s'ouvre sur verification_uri_complete (SSO
+// instantané si une session Mistral y est déjà active) ; l'app polle
+// https://auth.mistral.ai/oauth2/token jusqu'à obtention des tokens.
+// L'access token (audience api.mistral.ai) est stocké CHIFFRÉ via
+// safeStorage dans le store JSON — jamais loggé, jamais copié ailleurs.
+// La conso se lit ensuite en Bearer sur api.mistral.ai/v1/billing/budget
+// (voir budget.js) : plus besoin du cookie ory_session admin.mistral.ai.
 //
-// Au lieu de demander à l'utilisateur de coller son cookie, l'app ouvre
-// console.mistral.ai dans une fenêtre Electron dédiée (partition persistante
-// "persist:mistral") : la connexion (mot de passe, SSO, MFA…) se fait dans
-// un vrai contexte navigateur, et le cookie ory_session_* atterrit dans le
-// cookie jar chiffré de l'app. On le relit à chaque refresh via
-// ses.cookies.get({url}) — il n'est jamais copié dans notre store JSON ni
-// dans le presse-papiers. Déconnexion = on vide les cookies de la partition.
+// La partition persist:mistral de l'ancien mécanisme (fenêtre intégrée)
+// n'est plus utilisée ; logout() la nettoie au passage (migration).
 
-const path = require("node:path");
-const { BrowserWindow, session } = require("electron");
-const { cookiesToHeader, pickSessionCookies } = require("./budget.js");
+const { shell, safeStorage, session } = require("electron");
 
-const MISTRAL_PARTITION = "persist:mistral";
-const LOGIN_URL = "https://console.mistral.ai/";
-const TARGET_URL = "https://admin.mistral.ai/"; // les cookies .mistral.ai s'y appliquent
-const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
-const POLL_MS = 1500;
+const oauth = require("./oauth.js");
 
-function getSes() {
-  return session.fromPartition(MISTRAL_PARTITION);
-}
+// Chiffrement des tokens : safeStorage (DPAPI Windows / Keychain macOS /
+// kwallet Linux) quand dispo, base64 brut sinon (dégradé, ex. headless).
+const encrypt = (s) =>
+  safeStorage.isEncryptionAvailable()
+    ? safeStorage.encryptString(s).toString("base64")
+    : Buffer.from(s, "utf8").toString("base64");
 
-// Uniquement les cookies de session Ory (ory_session_*) : les autres cookies
-// du domaine (.mistral.ai pose __cf_bm dès la première réponse, même sans
-// session) ne doivent pas faire croire à une connexion valide.
-async function getSessionCookies() {
-  const cookies = await getSes().cookies.get({ url: TARGET_URL });
-  return pickSessionCookies(cookies);
-}
+const decrypt = (s) => {
+  try {
+    const buf = Buffer.from(s, "base64");
+    return safeStorage.isEncryptionAvailable()
+      ? safeStorage.decryptString(buf)
+      : buf.toString("utf8");
+  } catch {
+    return "";
+  }
+};
 
-// Tous les cookies applicables à `url`, comme un navigateur les enverrait
-// (ory_session_* + csrf_token_* + __cf_bm + …, y compris les host-only du
-// sous-domaine cible) — le BFF peut attendre les cookies de bord
-// (CSRF/Cloudflare) en plus de la session.
-async function getCookieHeader(url = TARGET_URL) {
-  const cookies = await getSes().cookies.get({ url });
-  return cookiesToHeader(cookies);
+// Partition de l'ancien mécanisme (fenêtre intégrée) — nettoyée au logout.
+const LEGACY_PARTITION = "persist:mistral";
+const LEGACY_URL = "https://admin.mistral.ai/";
+
+let storeRef = null;
+let pending = null; // promesse du poll de login en cours (ou null)
+
+function bindStore(store) {
+  storeRef = store;
 }
 
 async function isConnected() {
-  return (await getSessionCookies()).length > 0;
+  const tokens = await oauth.loadTokens({ store: storeRef, decrypt });
+  return !!(tokens && (tokens.accessToken || tokens.refreshToken));
 }
 
-// Ouvre la fenêtre de connexion et résout true quand le cookie de session
-// apparaît (ou false si l'utilisateur ferme la fenêtre / timeout).
-function login() {
-  return new Promise((resolve) => {
-    const win = new BrowserWindow({
-      width: 520,
-      height: 740,
-      title: "Systral — Connexion Mistral",
-      autoHideMenuBar: true,
-      webPreferences: { partition: MISTRAL_PARTITION },
-    });
-    let done = false;
-    const finish = (ok) => {
-      if (done) return;
-      done = true;
-      clearInterval(timer);
-      clearTimeout(timeout);
-      if (!win.isDestroyed()) win.close();
-      resolve(ok);
-    };
-    const timer = setInterval(async () => {
-      try {
-        if (await isConnected()) {
-          // flush disque : la session survit à un crash de l'app
-          await getSes().cookies.flushStore().catch(() => {});
-          finish(true);
-        }
-      } catch {
-        // on retente au prochain tick
-      }
-    }, POLL_MS);
-    const timeout = setTimeout(() => finish(false), LOGIN_TIMEOUT_MS);
-    win.on("closed", () => finish(false));
-    win.loadURL(LOGIN_URL).catch(() => finish(false));
+// Access token valide (renouvelé via le refresh token si besoin) ou null.
+async function ensureAccessToken() {
+  return oauth.ensureAccessToken({
+    store: storeRef,
+    encrypt,
+    decrypt,
+    fetchImpl: fetch,
   });
 }
 
-// Supprime tous les cookies de la partition Mistral (déconnexion).
+// Démarre un device flow : ouvre le navigateur par défaut sur la page de
+// vérification et lance le poll en arrière-plan. Renvoie immédiatement le
+// code à valider (affiché dans le panneau) ; `promise` résout true/false.
+async function startLogin() {
+  if (pending) return { pending: true, alreadyRunning: true, promise: pending };
+  const start = await oauth.startDeviceFlow({ fetchImpl: fetch });
+  const url = start.verificationUriComplete || start.verificationUri;
+  if (url) {
+    await shell.openExternal(url).catch(() => {});
+  }
+  const promise = (async () => {
+    let intervalMs = Math.max(5, start.interval) * 1000;
+    const deadline = Date.now() + start.expiresIn * 1000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, intervalMs));
+      if (Date.now() >= deadline) break;
+      try {
+        const tokens = await oauth.pollDeviceToken({
+          fetchImpl: fetch,
+          deviceCode: start.deviceCode,
+        });
+        await oauth.saveTokens({ store: storeRef, encrypt, tokens });
+        return true;
+      } catch (err) {
+        if (err?.oauthError === "authorization_pending") continue;
+        if (err?.oauthError === "slow_down") {
+          intervalMs += 5000;
+          continue;
+        }
+        return false; // refusé / expiré / réseau
+      }
+    }
+    return false;
+  })();
+  pending = promise.finally(() => {
+    pending = null;
+  });
+  return {
+    pending: true,
+    userCode: start.userCode,
+    verificationUri: url,
+    expiresIn: start.expiresIn,
+    promise: pending,
+  };
+}
+
+// Attend la fin du login en cours (si un poll tourne).
+async function whenSettled() {
+  return pending ?? Promise.resolve(false);
+}
+
+// Supprime les tokens + nettoie l'ancienne partition cookie (migration).
 async function logout() {
-  const ses = getSes();
-  const cookies = await ses.cookies.get({ url: TARGET_URL });
-  for (const c of cookies) {
-    await ses.cookies.remove(TARGET_URL, c.name);
+  await oauth.clearTokens({ store: storeRef });
+  try {
+    const ses = session.fromPartition(LEGACY_PARTITION);
+    const cookies = await ses.cookies.get({ url: LEGACY_URL });
+    for (const c of cookies) {
+      await ses.cookies.remove(LEGACY_URL, c.name);
+    }
+  } catch {
+    // partition jamais utilisée : rien à faire
   }
 }
 
 module.exports = {
-  MISTRAL_PARTITION,
-  LOGIN_URL,
-  TARGET_URL,
-  getCookieHeader,
+  bindStore,
   isConnected,
-  login,
+  ensureAccessToken,
+  startLogin,
+  whenSettled,
   logout,
 };

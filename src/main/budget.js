@@ -1,21 +1,19 @@
-// Systral - lecture de la conso réelle du compte Mistral (porté du
-// background de Netstral). Dans l'app desktop il n'y a pas de cookies de
-// navigateur : le cookie de session (ory_session_*) est collé volontairement
-// dans les réglages et envoyé en header Cookie uniquement à *.mistral.ai.
+// Systral - lecture de la conso réelle du compte Mistral via l'API publique
+// en Bearer OAuth (porté du device flow de monstral). Plus de cookie de
+// session : l'access token OIDC (audience https://api.mistral.ai, obtenu par
+// device flow — voir auth.js/oauth.js) suffit pour
+//   GET https://api.mistral.ai/v1/billing/budget
+// qui renvoie directement { vibe_budget: {...}, api_budget: {...} }.
+// Le BFF admin.mistral.ai ignore le Bearer ; c'est api.mistral.ai qui répond.
 // Pur : fetch injectable, store injecté (createStore), testable en Node.
 
-const { flattenNumeric, flattenStrings, classifyPlan, SUBSCRIPTION_PROCS } = require("../shared/plans.js");
+const { flattenNumeric, flattenStrings, classifyPlan } = require("../shared/plans.js");
 
-const CREDITS_URL = "https://console.mistral.ai/api/billing/credits";
-const BUDGET_URL =
-  "https://admin.mistral.ai/api/local-trpc/billing.budget?input=" +
-  encodeURIComponent('{"json":null,"meta":{"values":["undefined"],"v":1}}');
-
-const NULL_INPUT = encodeURIComponent(
-  '{"json":null,"meta":{"values":["undefined"],"v":1}}'
-);
-const subscriptionUrl = (proc) =>
-  `https://admin.mistral.ai/api/local-trpc/${proc}?input=${NULL_INPUT}`;
+const API_BUDGET_URL = "https://api.mistral.ai/v1/billing/budget";
+const API_SUBSCRIPTION_URL = "https://api.mistral.ai/v1/billing/subscription";
+// N'existe pas (encore ?) côté API publique : 404 = source indisponible,
+// traité sans erreur (le wallet PAYG reste lisible sur la console).
+const API_CREDITS_URL = "https://api.mistral.ai/v1/billing/credits";
 
 // Aperçu JSON tronqué, sans jamais contenir de secret (endpoints billing :
 // chiffres et dates uniquement).
@@ -27,56 +25,33 @@ function safePreview(data) {
   }
 }
 
-// Ne garde que les cookies de session Ory (ory_session_*). Piège : le
-// domaine .mistral.ai pose d'autres cookies dès la première réponse (ex.
-// __cf_bm de Cloudflare, même sur une 302 de login) — s'en servir pour
-// détecter la connexion ou construire le header ferait croire à une session
-// valide (et le BFF renverrait 401).
-function pickSessionCookies(cookies) {
-  return (cookies ?? []).filter(
-    (c) => c && typeof c.name === "string" && /^ory_session/.test(c.name)
-  );
-}
-
-// Construit un header Cookie à partir d'une liste de cookies Electron
-// ({name, value}[]) — ex. ceux lus via ses.cookies.get({url}). Pur.
-function cookiesToHeader(cookies) {
-  return (cookies ?? [])
-    .filter((c) => c && c.name)
-    .map((c) => `${c.name}=${c.value}`)
-    .join("; ");
-}
-
-// fetch GET avec le cookie de session en header. `cookie` est la valeur
-// complète du header Cookie (ex. "ory_session_x=abc; autre=def").
-// Des headers façon navigateur (UA Chrome, Accept JSON) sont envoyés par
-// défaut : le BFF est derrière Cloudflare/Kong et peut traiter différemment
-// un client node/undici.
+// Des headers façon navigateur (UA Chrome, Accept JSON) : api.mistral.ai est
+// derrière Cloudflare et peut traiter différemment un client node/undici.
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
 
 // t injecté (depuis main.js, selon la langue des réglages) pour traduire les
 // erreurs affichées dans le bandeau ; fallback = clé brute (tests Node).
-// Port de netstral 76cd6aa : plus de français en dur côté main.
 function makeTn(t) {
   if (typeof t === "function") return t;
   return (key, subs) =>
     subs && Object.keys(subs).length ? `${key} ${JSON.stringify(subs)}` : key;
 }
 
-async function fetchJsonWithCookie({ fetchImpl = fetch, url, cookie, t }) {
+// fetch GET avec le Bearer en header Authorization. `token` doit être une
+// string (jamais une Promise — sinon le header vaudrait "[object Promise]").
+async function fetchJsonWithBearer({ fetchImpl = fetch, url, token, t }) {
   const tn = makeTn(t);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 10000);
-  // ne jamais sérialiser autre chose qu'une string dans le header Cookie
-  const cookieHeader = typeof cookie === "string" && cookie ? cookie : null;
+  const authHeader = typeof token === "string" && token ? `Bearer ${token}` : null;
   let response;
   try {
     response = await fetchImpl(url, {
       headers: {
         "User-Agent": BROWSER_UA,
         Accept: "application/json",
-        ...(cookieHeader ? { Cookie: cookieHeader } : {}),
+        ...(authHeader ? { Authorization: authHeader } : {}),
       },
       signal: ctrl.signal,
       redirect: "follow",
@@ -87,13 +62,13 @@ async function fetchJsonWithCookie({ fetchImpl = fetch, url, cookie, t }) {
     clearTimeout(timer);
   }
   if (response.redirected && response.url.includes("auth.mistral.ai")) {
-    return { ok: false, error: tn("err_session_redirect") };
+    return { ok: false, error: tn("err_token_redirect") };
   }
   if (response.status === 401 || response.status === 403) {
-    return { ok: false, error: tn("err_session_http", { status: response.status }) };
+    return { ok: false, error: tn("err_token_http", { status: response.status }) };
   }
   if (!response.ok) {
-    return { ok: false, error: tn("err_http", { status: response.status }) };
+    return { ok: false, status: response.status, error: tn("err_http", { status: response.status }) };
   }
   try {
     return { ok: true, json: await response.json() };
@@ -102,10 +77,12 @@ async function fetchJsonWithCookie({ fetchImpl = fetch, url, cookie, t }) {
   }
 }
 
-// Crédits PAYG de la console.
-async function fetchConsoleCredits({ fetchImpl, cookie, t }) {
+// Crédits PAYG (wallet). Endpoint API 404 tant qu'il n'existe pas : on
+// renvoie ok avec consoleCredits=null et `unavailable` (pas d'erreur affichée).
+async function fetchConsoleCredits({ fetchImpl, token, t }) {
   const tn = makeTn(t);
-  const res = await fetchJsonWithCookie({ fetchImpl, url: CREDITS_URL, cookie, t });
+  const res = await fetchJsonWithBearer({ fetchImpl, url: API_CREDITS_URL, token, t });
+  if (res.status === 404) return { ok: true, consoleCredits: null, unavailable: true };
   if (!res.ok) return res;
   const data = res.json;
   if (!data || typeof data !== "object" || Array.isArray(data)) {
@@ -119,7 +96,7 @@ async function fetchConsoleCredits({ fetchImpl, cookie, t }) {
     wallet != null || notes != null ? (wallet ?? 0) + (notes ?? 0) : null;
   const record = {
     fetchedAt: Date.now(),
-    source: "console-credits",
+    source: "api-credits",
     wallet_amount: wallet,
     credit_notes_amount: notes,
     ongoing_usage_balance: ongoing,
@@ -136,15 +113,16 @@ async function fetchConsoleCredits({ fetchImpl, cookie, t }) {
   return { ok: true, consoleCredits: record };
 }
 
-// Budget de l'abonnement. Réponse réelle (cf. projects/mistral-billing-api.md) :
-//   { ..., api_budget: {...}, vibe_budget: {...} } — le %/budget du plan Vibe
-//   vit dans vibe_budget ; le top-level ne reflète que l'allocation API.
-async function fetchAccountBudget({ fetchImpl, cookie, t }) {
+// Budget de l'abonnement. Réponse de GET /v1/billing/budget (JSON plat) :
+//   { api_budget: {...}, vibe_budget: {...} } — le %/budget du plan Vibe
+//   vit dans vibe_budget ; api_budget est l'allocation API (~25,50 €/mois).
+// usage_percentage est un pourcentage (42 = 42 %).
+async function fetchAccountBudget({ fetchImpl, token, t }) {
   const tn = makeTn(t);
-  const res = await fetchJsonWithCookie({ fetchImpl, url: BUDGET_URL, cookie, t });
+  const res = await fetchJsonWithBearer({ fetchImpl, url: API_BUDGET_URL, token, t });
   if (!res.ok) return res;
-  const data = res.json?.result?.data?.json ?? res.json?.result?.data ?? null;
-  if (!data || typeof data !== "object") {
+  const data = res.json ?? null;
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
     return { ok: false, error: tn("err_bad_format") };
   }
   const pick = (o) =>
@@ -158,7 +136,7 @@ async function fetchAccountBudget({ fetchImpl, cookie, t }) {
       : null;
   const record = {
     fetchedAt: Date.now(),
-    source: "admin-budget",
+    source: "api-budget",
     vibe: pick(data.vibe_budget),
     api: pick(data.api_budget) ?? pick(data),
     rawNumeric: flattenNumeric(data),
@@ -170,62 +148,46 @@ async function fetchAccountBudget({ fetchImpl, cookie, t }) {
   return { ok: true, accountBudget: record };
 }
 
-// Sonde les procédures local-trpc de la famille subscriptions/info pour
-// extraire le palier du compte.
-async function fetchSubscriptionPlan({ fetchImpl, cookie, t }) {
+// Palier du compte via GET /v1/billing/subscription (Bearer OIDC).
+async function fetchSubscriptionPlan({ fetchImpl, token, t }) {
   const tn = makeTn(t);
-  let lastError = null;
-  for (const proc of SUBSCRIPTION_PROCS) {
-    const res = await fetchJsonWithCookie({
-      fetchImpl,
-      url: subscriptionUrl(proc),
-      cookie,
-      t,
-    });
-    if (!res.ok) {
-      lastError = res.error;
-      continue;
-    }
-    const data =
-      res.json?.result?.data?.json ?? res.json?.result?.data ?? res.json ?? null;
-    if (!data || typeof data !== "object") {
-      lastError = tn("err_bad_format");
-      continue;
-    }
-    const strings = flattenStrings(data);
-    const found = classifyPlan(strings);
-    const record = {
-      fetchedAt: Date.now(),
-      source: `admin-trpc:${proc}`,
-      plan: found?.plan ?? null,
-      planRaw: found?.raw ?? null,
-      planPath: found?.path ?? null,
-      rawStrings: strings,
-      rawPreview: safePreview(data),
-    };
-    if (found) return { ok: true, subscriptionPlan: record };
-    lastError = tn("err_no_plan");
+  const res = await fetchJsonWithBearer({
+    fetchImpl,
+    url: API_SUBSCRIPTION_URL,
+    token,
+    t,
+  });
+  if (!res.ok) return res;
+  const data = res.json ?? null;
+  if (!data || typeof data !== "object") {
+    return { ok: false, error: tn("err_bad_format") };
   }
-  return { ok: false, error: lastError ?? tn("err_no_response") };
+  const strings = flattenStrings(data);
+  const found = classifyPlan(strings);
+  const record = {
+    fetchedAt: Date.now(),
+    source: "api-subscription",
+    plan: found?.plan ?? null,
+    planRaw: found?.raw ?? null,
+    planPath: found?.path ?? null,
+    rawStrings: strings,
+    rawPreview: safePreview(data),
+  };
+  if (!found) return { ok: false, error: tn("err_no_plan") };
+  return { ok: true, subscriptionPlan: record };
 }
 
-// Rafraîchit les trois sources "compte" dans le store et renvoie le résumé.
-// `cookie` (string) ou `cookieFor(url)` (fonction, ex. cookie jar par
-// sous-domaine) ; sans cookie, tout échoue vite et le badge retombe en local.
-async function refreshAccount({ store, fetchImpl = fetch, cookie, cookieFor, t }) {
+// Rafraîchit les trois sources « compte » dans le store et renvoie le résumé.
+// `token` (string Bearer) ; sans token, tout échoue vite et le badge retombe
+// en local.
+async function refreshAccount({ store, fetchImpl = fetch, token, t }) {
   const tn = makeTn(t);
-  // cookieFor est ASYNC (ex. auth.getCookieHeader lit le jar Electron) :
-  // toujours l'await — un Promise passée telle quelle dans le header Cookie
-  // sérialiserait en "[object Promise]" et le BFF répondrait 401.
-  const forUrl = async (url) =>
-    typeof cookieFor === "function" ? await cookieFor(url) : cookie;
-  const creditsCookie = await forUrl(CREDITS_URL);
-  const budgetCookie = await forUrl(BUDGET_URL);
-  const noCookie = () => Promise.resolve({ ok: false, error: tn("err_no_cookie") });
+  const noToken = () => Promise.resolve({ ok: false, error: tn("err_no_token") });
+  const hasToken = typeof token === "string" && token ? true : false;
   const [creditsRes, adminRes, planRes] = await Promise.allSettled([
-    typeof creditsCookie === "string" && creditsCookie ? fetchConsoleCredits({ fetchImpl, cookie: creditsCookie, t }) : noCookie(),
-    typeof budgetCookie === "string" && budgetCookie ? fetchAccountBudget({ fetchImpl, cookie: budgetCookie, t }) : noCookie(),
-    typeof budgetCookie === "string" && budgetCookie ? fetchSubscriptionPlan({ fetchImpl, cookie: budgetCookie, t }) : noCookie(),
+    hasToken ? fetchConsoleCredits({ fetchImpl, token, t }) : noToken(),
+    hasToken ? fetchAccountBudget({ fetchImpl, token, t }) : noToken(),
+    hasToken ? fetchSubscriptionPlan({ fetchImpl, token, t }) : noToken(),
   ]);
   const out = {};
   const apply = (key, errKey, r) => {
@@ -238,7 +200,17 @@ async function refreshAccount({ store, fetchImpl = fetch, cookie, cookieFor, t }
     return { [errKey]: r.error };
   };
   const patch = {};
-  if (creditsRes.status === "fulfilled") Object.assign(patch, apply("consoleCredits", "consoleCreditsError", creditsRes.value));
+  if (creditsRes.status === "fulfilled") {
+    const r = creditsRes.value;
+    // endpoint credits absent (404) : pas une erreur, la source est juste
+    // indisponible côté API publique
+    if (r.ok && r.unavailable) {
+      patch.consoleCredits = null;
+      patch.consoleCreditsError = null;
+    } else {
+      Object.assign(patch, apply("consoleCredits", "consoleCreditsError", r));
+    }
+  }
   if (adminRes.status === "fulfilled") Object.assign(patch, apply("accountBudget", "accountBudgetError", adminRes.value));
   if (planRes.status === "fulfilled") Object.assign(patch, apply("subscriptionPlan", "subscriptionPlanError", planRes.value));
   await store.set(patch);
@@ -253,11 +225,10 @@ async function refreshAccount({ store, fetchImpl = fetch, cookie, cookieFor, t }
 }
 
 module.exports = {
-  CREDITS_URL,
-  BUDGET_URL,
-  cookiesToHeader,
-  pickSessionCookies,
-  fetchJsonWithCookie,
+  API_BUDGET_URL,
+  API_SUBSCRIPTION_URL,
+  API_CREDITS_URL,
+  fetchJsonWithBearer,
   fetchConsoleCredits,
   fetchAccountBudget,
   fetchSubscriptionPlan,

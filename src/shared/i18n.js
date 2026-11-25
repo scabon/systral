@@ -55,16 +55,16 @@ const I18N_MESSAGES = {
     // erreurs de lecture du compte (budget.js, traduites via t injecté —
     // port de netstral 76cd6aa : plus de français en dur côté main)
     err_network: "Réseau : {msg}",
-    err_session_redirect: "Session Mistral absente/expirée (redirection vers la connexion).",
-    err_session_http: "Session Mistral absente/expirée (HTTP {status}).",
+    err_token_redirect: "Redirection vers la connexion Mistral (jeton invalide ?).",
+    err_token_http: "Jeton Mistral refusé (HTTP {status}).",
     err_http: "HTTP {status}",
-    err_not_json: "Réponse non-JSON (session invalide ?)",
+    err_not_json: "Réponse non-JSON (jeton invalide ?)",
     err_bad_format: "Format de réponse inattendu.",
     err_bad_format_credits: "Format de réponse inattendu (crédits).",
     err_no_budget: "Aucun budget exploitable dans la réponse.",
     err_no_plan: "Réponse reçue mais aucun nom de plan reconnu.",
     err_no_response: "Aucune réponse exploitable.",
-    err_no_cookie: "Pas de cookie de session.",
+    err_no_token: "Pas de jeton OAuth — reconnectez-vous.",
     // refresh échoué mais valeurs en cache (réseau coupé, ex. train) :
     // {link} en fin de phrase, SANS point après (le split gère le lien)
     refresh_failed_cached:
@@ -83,9 +83,10 @@ const I18N_MESSAGES = {
     account_not_connected: "non connecté",
     account_connect: "Se connecter",
     account_disconnect: "Se déconnecter",
-    auth_login_hint: "Connectez-vous sur console.mistral.ai dans la fenêtre qui s'ouvre…",
+    auth_login_hint: "Votre navigateur va s'ouvrir sur la page de vérification Mistral…",
+    auth_login_pending: "Validez le code {code} dans votre navigateur : {link}",
     auth_login_done: "Connecté à Mistral — conso du compte disponible.",
-    auth_login_timeout: "Connexion annulée (fenêtre fermée ou délai dépassé).",
+    auth_login_timeout: "Connexion annulée ou expirée (code non validé à temps).",
     auth_logged_out: "Déconnecté du compte Mistral.",
     set_theme_label: "Thème",
     set_theme_system: "Système",
@@ -105,10 +106,10 @@ const I18N_MESSAGES = {
       "Suivez votre consommation Mistral (fenêtre + badge % sur la barre des tâches) et ouvrez chat.mistral.ai en un clic.",
     help_byok_h: "Aucune clé API requise",
     help_byok_p:
-      "Systral n'appelle jamais l'API Mistral : le chat se fait sur chat.mistral.ai. L'app lit la facturation avec la session du compte (bouton « Se connecter ») ; aucune donnée ne transite par un serveur intermédiaire.",
+      "Systral n'a besoin d'aucune clé API : le chat se fait sur chat.mistral.ai. L'app lit la facturation avec un jeton OAuth du compte (bouton « Se connecter », device flow) ; aucune donnée ne transite par un serveur intermédiaire.",
     help_usage_h: "Consommation du compte",
     help_usage_p:
-      "Via le bouton « Se connecter », l'app ouvre console.mistral.ai dans une fenêtre intégrée : aucun mot de passe ni cookie à copier, la session reste dans le cookie jar chiffré de l'app. Elle lit alors la consommation réelle du compte et l'affiche sur la barre des tâches (badge natif) et dans la fenêtre. Sans connexion, aucune donnée de compte n'est disponible.",
+      "Via le bouton « Se connecter », votre navigateur s'ouvre sur la page de vérification Mistral (device flow OAuth2) : aucun mot de passe ni cookie à copier, le jeton est stocké chiffré sur la machine (safeStorage). L'app lit alors la consommation réelle du compte via l'API Mistral et l'affiche sur la barre des tâches (badge natif) et dans la fenêtre. Sans connexion, aucune donnée de compte n'est disponible.",
     help_links_h: "Liens",
     help_links_sub: "Abonnement (admin.mistral.ai)",
     help_links_src: "Code source (GitHub scabon/systral)",
@@ -173,16 +174,16 @@ const I18N_MESSAGES = {
     // account read errors (budget.js, translated via injected t —
     // port of netstral 76cd6aa: no hardcoded French on the main side)
     err_network: "Network: {msg}",
-    err_session_redirect: "Mistral session missing/expired (redirected to login).",
-    err_session_http: "Mistral session missing/expired (HTTP {status}).",
+    err_token_redirect: "Redirected to Mistral login (invalid token?).",
+    err_token_http: "Mistral token rejected (HTTP {status}).",
     err_http: "HTTP {status}",
-    err_not_json: "Non-JSON response (invalid session?)",
+    err_not_json: "Non-JSON response (invalid token?)",
     err_bad_format: "Unexpected response format.",
     err_bad_format_credits: "Unexpected response format (credits).",
     err_no_budget: "No usable budget in the response.",
     err_no_plan: "Response received but no plan name recognized.",
     err_no_response: "No usable response.",
-    err_no_cookie: "No session cookie.",
+    err_no_token: "No OAuth token — sign in again.",
     // refresh failed but cached values shown (network down, e.g. on a train):
     // {link} at the end, NO trailing period (the split handles the link)
     refresh_failed_cached:
@@ -200,9 +201,10 @@ const I18N_MESSAGES = {
     account_not_connected: "not connected",
     account_connect: "Sign in",
     account_disconnect: "Sign out",
-    auth_login_hint: "Sign in to console.mistral.ai in the window that opens…",
+    auth_login_hint: "Your browser will open the Mistral verification page…",
+    auth_login_pending: "Validate code {code} in your browser: {link}",
     auth_login_done: "Signed in to Mistral — account usage available.",
-    auth_login_timeout: "Sign-in cancelled (window closed or timed out).",
+    auth_login_timeout: "Sign-in cancelled or expired (code not validated in time).",
     auth_logged_out: "Signed out of the Mistral account.",
     set_theme_label: "Theme",
     set_theme_system: "System",
@@ -221,10 +223,10 @@ const I18N_MESSAGES = {
       "Track your Mistral usage (window + % badge on the taskbar) and open chat.mistral.ai in one click.",
     help_byok_h: "No API key needed",
     help_byok_p:
-      "Systral never calls the Mistral API: chat happens on chat.mistral.ai. The app reads billing through the account session (\"Sign in\" button); no data goes through any intermediary server.",
+      "Systral needs no API key: chat happens on chat.mistral.ai. The app reads billing with an OAuth token from the account (\"Sign in\" button, device flow); no data goes through any intermediary server.",
     help_usage_h: "Account usage",
     help_usage_p:
-      "With the \"Sign in\" button, the app opens console.mistral.ai in an embedded window: no password or cookie to paste, the session stays in the app's encrypted cookie jar. It then reads the account's real usage and shows it on the taskbar (native badge) and in the window. Without sign-in, no account data is available.",
+      "With the \"Sign in\" button, your browser opens the Mistral verification page (OAuth2 device flow): no password or cookie to paste, the token is stored encrypted on the machine (safeStorage). The app then reads the account's real usage through the Mistral API and shows it on the taskbar (native badge) and in the window. Without sign-in, no account data is available.",
     help_links_h: "Links",
     help_links_sub: "Subscription (admin.mistral.ai)",
     help_links_src: "Source code (GitHub scabon/systral)",

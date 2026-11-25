@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld("systral", {
   onStoreChanged: (cb) => on("store:changed", cb),
   onBadgeChanged: (cb) => on("badge:changed", cb),
   onSettingsChanged: (cb) => on("settings:changed", cb),
+  onAuthChanged: (cb) => on("auth:changed", cb),
   onShowView: (cb) => on("panel:showView", cb),
 
   openExternal: (url) => ipcRenderer.invoke("app:openExternal", url),

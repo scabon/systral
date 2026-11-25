@@ -304,19 +304,37 @@ taskbarBadgeEl.addEventListener("change", () =>
   saveSettings({ taskbarBadge: taskbarBadgeEl.checked })
 );
 
-// Connexion au compte Mistral : fenêtre intégrée, le cookie reste dans le
-// cookie jar chiffré de l'app (rien à copier-coller).
+// Connexion au compte Mistral : device flow OAuth2 — le navigateur par défaut
+// s'ouvre sur la page de vérification, l'app polle le token endpoint en
+// arrière-plan. Le code à valider est affiché ici ; les tokens sont stockés
+// chiffrés côté main (safeStorage), rien à copier-coller.
 btnConnect.addEventListener("click", async () => {
   const connected = accConnEl.dataset.connected === "1";
   authStatusEl.textContent = connected ? t("auth_logged_out") : t("auth_login_hint");
   btnConnect.disabled = true;
   try {
-    const r = connected ? await api.authLogout() : await api.authLogin();
-    authStatusEl.textContent = connected
-      ? t("auth_logged_out")
-      : r.ok
-        ? t("auth_login_done")
-        : t("auth_login_timeout");
+    if (connected) {
+      await api.authLogout();
+      authStatusEl.textContent = t("auth_logged_out");
+    } else {
+      const r = await api.authLogin();
+      if (r.pending && r.userCode) {
+        // affiche « validez ce code » + lien cliquable (le poll continue en fond)
+        authStatusEl.innerHTML = "";
+        const link = Object.assign(document.createElement("a"), {
+          href: r.verificationUri ?? "https://auth.mistral.ai/",
+          textContent: r.verificationUri ?? "auth.mistral.ai",
+        });
+        link.addEventListener("click", (e) => {
+          e.preventDefault();
+          api.openExternal(link.href);
+        });
+        const parts = t("auth_login_pending", { code: r.userCode }).split("{link}");
+        authStatusEl.append(parts[0], link, parts[1] ?? "");
+      } else {
+        authStatusEl.textContent = r.ok ? t("auth_login_done") : t("auth_login_timeout");
+      }
+    }
   } finally {
     btnConnect.disabled = false;
     await load();
@@ -373,6 +391,7 @@ document.querySelectorAll('a[href^="http"]').forEach((a) => {
 // Rafraîchit en direct quand le badge/les données/les réglages bougent.
 api.onStoreChanged(() => load());
 api.onBadgeChanged(() => load());
+api.onAuthChanged(() => load()); // fin du device flow (succès/échec) -> état à jour
 api.onShowView((view) => showView(view));
 btnQuit.addEventListener("click", () => api.quit());
 
