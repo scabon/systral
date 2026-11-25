@@ -3,11 +3,19 @@
 // natif y reste visible) ; « Quitter » (menu du panneau) ferme l'app.
 
 const path = require("node:path");
+const fs = require("node:fs");
 
 const { BrowserWindow } = require("electron");
 
 const PRELOAD = path.join(__dirname, "..", "preload.js");
-const ICON = path.join(__dirname, "..", "..", "assets", "icons", "icon-256.png");
+// Icône de la fenêtre = icon.ico multi-tailles (16/32/48/256). Un PNG 256
+// laissait la barre des tâches afficher un carré blanc (ICON_SMALL non
+// dérivé). En packagé, Windows ne lit pas dans l'asar : icon.ico est shipé
+// hors asar via extraResources (resources/icons/icon.ico) ; en dev on
+// retombe sur le fichier source du repo.
+const resIcon = path.join(process.resourcesPath, "icons", "icon.ico");
+const devIcon = path.join(__dirname, "..", "..", "assets", "icons", "icon.ico");
+const ICON = fs.existsSync(resIcon) ? resIcon : devIcon;
 
 function baseWebPrefs() {
   return {

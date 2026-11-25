@@ -35,6 +35,10 @@
       {
         "from": "assets/icons/actions",
         "to": "icons/actions"
+      },
+      {
+        "from": "assets/icons/icon.ico",
+        "to": "icons/icon.ico"
       }
     ],
     "win": {
