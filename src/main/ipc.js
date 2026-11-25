@@ -12,9 +12,9 @@ function registerIpc(ctx) {
 
 
 
-  // Connexion au compte Mistral : device flow OAuth2 (comme monstral) —
-  // le navigateur par défaut s'ouvre sur la page de vérification, l'app
-  // polle le token endpoint en arrière-plan. Les tokens sont stockés
+  // Connexion au compte Mistral : code flow OAuth2 + PKCE (comme la CLI Vibe) —
+  // le navigateur par défaut s'ouvre sur la page d’autorisation, l'app
+  // attend le callback loopback 127.0.0.1:8766 en arrière-plan. Les tokens sont stockés
   // chiffrés (safeStorage), jamais copiés ailleurs.
   ipcMain.handle("auth:status", async () => ({
     connected: await ctx.auth.isConnected(),
@@ -42,9 +42,7 @@ function registerIpc(ctx) {
     return {
       ok: true,
       pending: true,
-      userCode: start.userCode ?? null,
-      verificationUri: start.verificationUri ?? null,
-      expiresIn: start.expiresIn ?? null,
+      authorizationUrl: start.authorizationUrl ?? null,
       connected: await ctx.auth.isConnected(),
     };
   });

@@ -5,7 +5,7 @@
 // donc aucun appel réseau pendant les captures (les relevés seedés dans le
 // store sont affichés tels quels, sans erreur de refresh).
 // JAMAIS utilisé en production — la vraie connexion passe par
-// auth.startLogin() (device flow).
+// auth.startLogin() (code flow + PKCE).
 // Lancer : electron tools/seed-oauth.cjs --user-data-dir=<dir> --no-sandbox
 const fs = require("node:fs");
 const path = require("node:path");

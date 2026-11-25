@@ -1,26 +1,32 @@
-// Smoke test du device flow OAuth2 (oauth.js) avec fetch mocké : startDeviceFlow
-// (params client_id/scope/audience), poll pending -> slow_down -> succès,
-// refresh token, stockage chiffré (encrypt/decrypt factices) et
-// ensureAccessToken (valide / à renouveler / absent).
+// Smoke test du code flow OAuth2 + PKCE (oauth.js) : makePkce (S256),
+// buildAuthorizationUrl (params complets), exchangeCode (form grant
+// authorization_code + code_verifier), waitForCallback (vrai serveur HTTP sur
+// port éphémère : state ok, state mismatch ignoré, error OAuth), refresh,
+// stockage chiffré et ensureAccessToken.
 // Usage : node tests/oauth-smoke.mjs
 import pkg from "../src/main/oauth.js";
 
 const {
-  DEVICE_AUTH_URL,
+  AUTHORIZATION_URL,
   TOKEN_URL,
   CLIENT_ID,
   AUDIENCE,
   SCOPE,
+  REDIRECT_URI,
   OAuthError,
-  startDeviceFlow,
-  pollDeviceToken,
+  randomToken,
+  makePkce,
+  buildAuthorizationUrl,
+  exchangeCode,
   refreshTokens,
+  waitForCallback,
   saveTokens,
   loadTokens,
   clearTokens,
   ensureAccessToken,
 } = pkg;
 
+import crypto from "node:crypto";
 import { createStore } from "../src/main/store.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,79 +41,97 @@ const check = (name, ok, extra = "") => {
 const enc = (s) => Buffer.from(s, "utf8").toString("base64");
 const dec = (s) => Buffer.from(s, "base64").toString("utf8");
 
-// --- startDeviceFlow : form envoyée + champs extraits ---
+// --- makePkce : challenge = base64url(SHA256(verifier)) ---
+{
+  const { verifier, challenge } = makePkce();
+  const expected = crypto.createHash("sha256").update(verifier).digest("base64url");
+  check("makePkce S256", challenge === expected && verifier.length >= 80);
+  const a = makePkce();
+  const b = makePkce();
+  check("makePkce aléatoire", a.verifier !== b.verifier);
+}
+
+// --- buildAuthorizationUrl : tous les params ---
+{
+  const url = new URL(
+    buildAuthorizationUrl({ state: "st1", nonce: "no1", codeChallenge: "cc1" })
+  );
+  check("authorization url", url.origin + url.pathname === AUTHORIZATION_URL);
+  const p = url.searchParams;
+  check(
+    "params authorization",
+    p.get("response_type") === "code" &&
+      p.get("client_id") === CLIENT_ID &&
+      p.get("redirect_uri") === REDIRECT_URI &&
+      p.get("scope") === SCOPE &&
+      p.get("audience") === AUDIENCE &&
+      p.get("state") === "st1" &&
+      p.get("nonce") === "no1" &&
+      p.get("code_challenge") === "cc1" &&
+      p.get("code_challenge_method") === "S256"
+  );
+}
+
+// --- exchangeCode : form envoyée + tokens parsés ---
 {
   const calls = [];
   const fetchImpl = async (url, opts) => {
     calls.push({ url, opts });
-    const body = JSON.stringify({
-      device_code: "dc123",
-      user_code: "ABCD-EFGH",
-      verification_uri: "https://auth.mistral.ai/oauth2/device/verify",
-      verification_uri_complete: "https://auth.mistral.ai/oauth2/device/verify?user_code=ABCD-EFGH",
-      expires_in: 600,
-      interval: 5,
-    });
-    return { ok: true, status: 200, json: JSON.parse(body), text: async () => body };
+    const j = { access_token: "at", refresh_token: "rt", expires_in: 3600, token_type: "Bearer" };
+    return { ok: true, status: 200, json: j, text: async () => JSON.stringify(j) };
   };
-  const start = await startDeviceFlow({ fetchImpl });
+  const tokens = await exchangeCode({ fetchImpl, code: "code-1", codeVerifier: "ver-1" });
   const sent = new URLSearchParams(calls[0].opts.body);
-  check("device/auth url", calls[0].url === DEVICE_AUTH_URL);
+  check("token url", calls[0].url === TOKEN_URL);
   check(
-    "form client_id/scope/audience",
-    sent.get("client_id") === CLIENT_ID &&
-      sent.get("scope") === SCOPE &&
-      sent.get("audience") === AUDIENCE &&
-      calls[0].opts.headers["Content-Type"] === "application/x-www-form-urlencoded"
+    "form authorization_code + PKCE",
+    sent.get("grant_type") === "authorization_code" &&
+      sent.get("code") === "code-1" &&
+      sent.get("code_verifier") === "ver-1" &&
+      sent.get("redirect_uri") === REDIRECT_URI &&
+      sent.get("client_id") === CLIENT_ID
   );
+  check("tokens parsés", tokens.accessToken === "at" && tokens.refreshToken === "rt" && tokens.expiresIn === 3600);
   check(
-    "champs extraits",
-    start.deviceCode === "dc123" && start.userCode === "ABCD-EFGH" &&
-      start.verificationUriComplete.includes("user_code=ABCD-EFGH") &&
-      start.expiresIn === 600 && start.interval === 5
+    "UA navigateur envoyé",
+    typeof calls[0].opts.headers["User-Agent"] === "string" && calls[0].opts.headers["User-Agent"].includes("Chrome")
   );
+  // erreur OAuth -> OAuthError avec code
+  let e = null;
+  try {
+    await exchangeCode({
+      fetchImpl: async () => ({ ok: false, status: 400, json: { error: "invalid_grant" }, text: async () => '{"error":"invalid_grant"}' }),
+      code: "x",
+      codeVerifier: "y",
+    });
+  } catch (err) {
+    e = err;
+  }
+  check("invalid_grant -> OAuthError", e instanceof OAuthError && e.oauthError === "invalid_grant" && e.status === 400);
 }
 
-// --- pollDeviceToken : pending / slow_down / succès / erreur fatale ---
+// --- waitForCallback : vrai serveur HTTP, state ok / mismatch / error ---
 {
-  const seq = [
-    { ok: false, status: 400, json: { error: "authorization_pending" }, text: async () => '{"error":"authorization_pending"}' },
-    { ok: false, status: 400, json: { error: "slow_down" }, text: async () => '{"error":"slow_down"}' },
-    { ok: true, status: 200, json: { access_token: "at", refresh_token: "rt", expires_in: 3600 }, text: async () => '{"access_token":"at","refresh_token":"rt","expires_in":3600}' },
-  ];
-  let i = 0;
-  const fetchImpl = async (url, opts) => {
-    const r = seq[Math.min(i++, seq.length - 1)];
-    return { ...r, url };
-  };
-  let e1 = null;
-  try {
-    await pollDeviceToken({ fetchImpl, deviceCode: "dc" });
-  } catch (e) {
-    e1 = e;
-  }
-  check("authorization_pending -> OAuthError relançable", e1 instanceof OAuthError && e1.oauthError === "authorization_pending");
-  let e2 = null;
-  try {
-    await pollDeviceToken({ fetchImpl, deviceCode: "dc" });
-  } catch (e) {
-    e2 = e;
-  }
-  check("slow_down -> OAuthError relançable", e2?.oauthError === "slow_down");
-  const tokens = await pollDeviceToken({ fetchImpl, deviceCode: "dc" });
-  check("succès -> tokens parsés", tokens.accessToken === "at" && tokens.refreshToken === "rt" && tokens.expiresIn === 3600);
-  const grant = new URLSearchParams((await (async () => {
-    let lastBody = null;
-    await pollDeviceToken({
-      fetchImpl: async (url, opts) => {
-        lastBody = opts.body;
-        return { ok: true, status: 200, json: { access_token: "x", expires_in: 1 }, text: async () => "{}" };
-      },
-      deviceCode: "dc-xyz",
-    }).catch(() => {});
-    return lastBody;
-  })()));
-  check("grant device_code envoyé", grant.get("grant_type") === "urn:ietf:params:oauth:grant-type:device_code" && grant.get("device_code") === "dc-xyz" && grant.get("client_id") === CLIENT_ID);
+  const port = 18766;
+  const state = "state-xyz";
+  const p = waitForCallback({ port, state, timeoutMs: 8000 });
+  await new Promise((r) => setTimeout(r, 200)); // laisse le serveur écouter
+  // state mismatch -> ignoré (400), la promesse continue
+  const r1 = await fetch(`http://127.0.0.1:${port}/callback?code=bad&state=nope`);
+  check("state mismatch -> 400, promesse en cours", r1.status === 400);
+  // bon state -> 200 + résout avec le code
+  const r2 = await fetch(`http://127.0.0.1:${port}/callback?code=good-code&state=${state}`);
+  const cb = await p;
+  check("callback ok -> 200 + code reçu", r2.status === 200 && cb.code === "good-code" && cb.state === state);
+
+  // error OAuth dans le callback -> rejette (catch attaché d'emblée pour
+  // éviter un unhandled rejection pendant le fetch)
+  const p2 = waitForCallback({ port: port + 1, state: "s2", timeoutMs: 8000 });
+  const p2settled = p2.then(() => null, (e) => e);
+  await new Promise((r) => setTimeout(r, 200));
+  await fetch(`http://127.0.0.1:${port + 1}/callback?error=access_denied&state=s2`);
+  const e2 = await p2settled;
+  check("callback error=access_denied -> OAuthError", e2 instanceof OAuthError && e2.oauthError === "callback_access_denied");
 }
 
 // --- refreshTokens ---
@@ -152,7 +176,7 @@ const dec = (s) => Buffer.from(s, "base64").toString("utf8");
   check("ensureAccessToken token valide -> réutilisé", t1 === "a1" && calls === 0);
 
   // token expiré + refresh -> renouvelé et persisté
-  const fetchImpl2 = async (url, opts) => {
+  const fetchImpl2 = async (url) => {
     calls++;
     check("refresh url", url === TOKEN_URL);
     const j = { access_token: "a2", refresh_token: "r2", expires_in: 3600 };

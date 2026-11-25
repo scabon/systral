@@ -304,10 +304,10 @@ taskbarBadgeEl.addEventListener("change", () =>
   saveSettings({ taskbarBadge: taskbarBadgeEl.checked })
 );
 
-// Connexion au compte Mistral : device flow OAuth2 — le navigateur par défaut
-// s'ouvre sur la page de vérification, l'app polle le token endpoint en
-// arrière-plan. Le code à valider est affiché ici ; les tokens sont stockés
-// chiffrés côté main (safeStorage), rien à copier-coller.
+// Connexion au compte Mistral : code flow OAuth2 + PKCE — le navigateur par
+// défaut s'ouvre sur la page d'autorisation Mistral, l'app attend le callback
+// loopback (127.0.0.1:8766) en arrière-plan. Lien affiché ici ; les tokens
+// sont stockés chiffrés côté main (safeStorage), rien à copier-coller.
 btnConnect.addEventListener("click", async () => {
   const connected = accConnEl.dataset.connected === "1";
   authStatusEl.textContent = connected ? t("auth_logged_out") : t("auth_login_hint");
@@ -318,18 +318,18 @@ btnConnect.addEventListener("click", async () => {
       authStatusEl.textContent = t("auth_logged_out");
     } else {
       const r = await api.authLogin();
-      if (r.pending && r.userCode) {
-        // affiche « validez ce code » + lien cliquable (le poll continue en fond)
+      if (r.pending && r.authorizationUrl) {
+        // affiche « validez dans le navigateur » + lien cliquable (le flow continue en fond)
         authStatusEl.innerHTML = "";
         const link = Object.assign(document.createElement("a"), {
-          href: r.verificationUri ?? "https://auth.mistral.ai/",
-          textContent: r.verificationUri ?? "auth.mistral.ai",
+          href: r.authorizationUrl,
+          textContent: "auth.mistral.ai",
         });
         link.addEventListener("click", (e) => {
           e.preventDefault();
           api.openExternal(link.href);
         });
-        const parts = t("auth_login_pending", { code: r.userCode }).split("{link}");
+        const parts = t("auth_login_pending").split("{link}");
         authStatusEl.append(parts[0], link, parts[1] ?? "");
       } else {
         authStatusEl.textContent = r.ok ? t("auth_login_done") : t("auth_login_timeout");
@@ -392,7 +392,7 @@ document.querySelectorAll('a[href^="http"]').forEach((a) => {
 api.onStoreChanged(() => load());
 api.onBadgeChanged(() => load());
 api.onAuthChanged((p) => {
-  // fin du device flow : si connecté, remplace le message « validez le code »
+  // fin du code flow : si connecté, remplace le message « autorisez »
   if (p?.connected) authStatusEl.textContent = t("auth_login_done");
   load();
 });

@@ -1,8 +1,9 @@
 // Smoke test de la lecture de conso compte (budget.js) avec fetch mocké :
-// header Bearer envoyé tel quel, parsing de /v1/billing/budget (vibe_budget
-// prioritaire, JSON plat), plan via /v1/billing/subscription, crédits 404
-// traité comme source indisponible (pas d'erreur), 401 géré, refreshAccount
-// écrit les bonnes clés (et erreurs) dans le store.
+// header Bearer + headers tenant (x-external-organization-id), résolution du
+// tenant via /v1/users/me/workspaces (cache 24 h dans le store), parsing de
+// /v1/billing/budget (vibe_budget prioritaire, JSON plat), plan via
+// /v1/billing/subscription, crédits 404 traité comme source indisponible,
+// 401 géré, refreshAccount écrit les bonnes clés (et erreurs) dans le store.
 // Usage : node tests/budget-smoke.mjs
 import pkg from "../src/main/budget.js";
 
@@ -10,10 +11,13 @@ const {
   fetchConsoleCredits,
   fetchAccountBudget,
   fetchSubscriptionPlan,
+  resolveTenant,
+  tenantHeaders,
   refreshAccount,
   API_BUDGET_URL,
   API_SUBSCRIPTION_URL,
   API_CREDITS_URL,
+  TENANT_URL,
 } = pkg;
 
 import { createStore } from "../src/main/store.js";
@@ -31,13 +35,51 @@ const check = (name, ok, extra = "") => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${extra ? " — " + extra : ""}`);
 };
 
-const TOKEN = "test-access-token";
+const TOKEN = "id-token-test";
+const TENANT = { organizationId: "org-1", workspaceId: "ws-1", fetchedAt: Date.now() };
+const TENANT_HEADERS = tenantHeaders(TENANT);
 
 // t factice : rend "clé cle=valeur,..." pour pouvoir checker les clés err_*
 const tFake = (key, subs) =>
   subs && Object.keys(subs).length
     ? `${key} ${Object.entries(subs).map(([k, v]) => `${k}=${v}`).join(",")}`
     : key;
+
+// --- resolveTenant ---
+{
+  const calls = [];
+  const fetchImpl = async (url, opts) => {
+    calls.push({ url, opts });
+    return {
+      ok: true,
+      status: 200,
+      redirected: false,
+      url,
+      json: async () => ({
+        workspaces: [{ id: "ws-1", name: "Default Workspace", organization_id: "org-1" }],
+      }),
+    };
+  };
+  const r = await resolveTenant({ fetchImpl, token: TOKEN, t: tFake });
+  check("tenant url", calls[0].url === TENANT_URL);
+  check("Bearer header", calls[0].opts.headers.Authorization === `Bearer ${TOKEN}`);
+  check(
+    "tenant résolu",
+    r.ok && r.tenant.organizationId === "org-1" && r.tenant.workspaceId === "ws-1"
+  );
+  check(
+    "tenantHeaders",
+    TENANT_HEADERS["x-external-organization-id"] === "org-1" &&
+      TENANT_HEADERS["x-external-workspace-id"] === "ws-1" &&
+      Object.keys(tenantHeaders(null)).length === 0
+  );
+  const rEmpty = await resolveTenant({
+    fetchImpl: async (url) => ({ ok: true, status: 200, redirected: false, url, json: async () => ({ workspaces: [] }) }),
+    token: TOKEN,
+    t: tFake,
+  });
+  check("pas de workspace -> err_no_tenant", !rEmpty.ok && rEmpty.error === "err_no_tenant");
+}
 
 // --- crédits PAYG : 200 avec wallet, puis 404 = indisponible sans erreur ---
 {
@@ -52,9 +94,13 @@ const tFake = (key, subs) =>
       json: async () => ({ wallet_amount: 10, credit_notes_amount: 5, ongoing_usage_balance: 6, currency: "EUR" }),
     };
   };
-  const r = await fetchConsoleCredits({ fetchImpl, token: TOKEN });
+  const r = await fetchConsoleCredits({ fetchImpl, token: TOKEN, headers: TENANT_HEADERS });
   check("credits url", calls[0].url === API_CREDITS_URL);
-  check("Bearer transmis en header", calls[0].opts.headers.Authorization === `Bearer ${TOKEN}`);
+  check(
+    "Bearer + tenant headers transmis",
+    calls[0].opts.headers.Authorization === `Bearer ${TOKEN}` &&
+      calls[0].opts.headers["x-external-organization-id"] === "org-1"
+  );
   check(
     "credits parsés",
     r.ok && r.consoleCredits.total === 15 && r.consoleCredits.spent === 6 && Math.abs(r.consoleCredits.usage_percentage - 40) < 1e-9,
@@ -64,6 +110,7 @@ const tFake = (key, subs) =>
   const r404 = await fetchConsoleCredits({
     fetchImpl: async (url) => ({ ok: false, status: 404, redirected: false, url, json: async () => ({}) }),
     token: TOKEN,
+    headers: TENANT_HEADERS,
   });
   check("credits 404 -> indisponible sans erreur", r404.ok && r404.consoleCredits === null && r404.unavailable === true);
 }
@@ -86,9 +133,13 @@ const tFake = (key, subs) =>
       }),
     };
   };
-  const r = await fetchAccountBudget({ fetchImpl, token: TOKEN });
+  const r = await fetchAccountBudget({ fetchImpl, token: TOKEN, headers: TENANT_HEADERS });
   check("budget url", calls[0].url === API_BUDGET_URL);
-  check("Bearer header", calls[0].opts.headers.Authorization === `Bearer ${TOKEN}`);
+  check(
+    "Bearer + tenant headers",
+    calls[0].opts.headers.Authorization === `Bearer ${TOKEN}` &&
+      calls[0].opts.headers["x-external-organization-id"] === "org-1"
+  );
   check(
     "vibe_budget extrait (pas le top-level)",
     r.ok && r.accountBudget.vibe.usage_percentage === 21.23 && r.accountBudget.vibe.initial_budget === 255 && r.accountBudget.api.initial_budget === 25.5,
@@ -101,6 +152,7 @@ const tFake = (key, subs) =>
   const r401 = await fetchAccountBudget({
     fetchImpl: async () => ({ ok: false, status: 401, redirected: false, url: API_BUDGET_URL }),
     token: TOKEN,
+    headers: TENANT_HEADERS,
     t: tFake,
   });
   check(
@@ -128,11 +180,11 @@ const tFake = (key, subs) =>
       json: async () => ({ subscription: { plan: "pro" }, status: "active" }),
     };
   };
-  const r = await fetchSubscriptionPlan({ fetchImpl, token: TOKEN });
+  const r = await fetchSubscriptionPlan({ fetchImpl, token: TOKEN, headers: TENANT_HEADERS });
   check("plan détecté", r.ok && r.subscriptionPlan.plan === "pro" && r.subscriptionPlan.source === "api-subscription", JSON.stringify(r.subscriptionPlan?.plan));
 }
 
-// --- refreshAccount : store + sans token ---
+// --- refreshAccount : tenant résolu puis mis en cache, store, sans token ---
 {
   const dir = mkdtempSync(join(tmpdir(), "systral-test-"));
   const store = createStore(join(dir, "store.json"));
@@ -142,7 +194,20 @@ const tFake = (key, subs) =>
   const st = await store.get(["consoleCreditsError", "accountBudgetError"]);
   check("erreurs persistées dans le store", st.consoleCreditsError === "err_no_token" && st.accountBudgetError === "err_no_token");
 
-  const fetchImpl = async (url) => {
+  const seenAuth = [];
+  const seenTenant = [];
+  const fetchImpl = async (url, opts) => {
+    seenAuth.push(opts?.headers?.Authorization);
+    seenTenant.push(opts?.headers?.["x-external-organization-id"]);
+    if (url === TENANT_URL) {
+      return {
+        ok: true,
+        status: 200,
+        redirected: false,
+        url,
+        json: async () => ({ workspaces: [{ id: "ws-1", organization_id: "org-1" }] }),
+      };
+    }
     if (url === API_BUDGET_URL) {
       return {
         ok: true,
@@ -160,7 +225,7 @@ const tFake = (key, subs) =>
   };
   const s2 = await refreshAccount({ store, fetchImpl, token: TOKEN, t: tFake });
   check(
-    "refresh avec token -> budget ok, crédits 404 silencieux, plan ok",
+    "refresh avec token -> tenant résolu, budget ok, crédits 404 silencieux, plan ok",
     s2.accountBudget?.vibe?.usage_percentage === 42 &&
       s2.accountBudgetError === null &&
       s2.consoleCredits === null &&
@@ -168,36 +233,37 @@ const tFake = (key, subs) =>
       s2.subscriptionPlan?.plan === "pro",
     JSON.stringify({ b: s2.accountBudget?.vibe?.usage_percentage, c: s2.consoleCreditsError, p: s2.subscriptionPlan?.plan })
   );
-  // régression : les DONNÉES doivent être écrites dans le store (pas seulement
-  // renvoyées dans le résumé) — sinon le badge ne passe jamais en mode account
-  const persisted = await store.get(["accountBudget", "accountBudgetError", "consoleCredits", "subscriptionPlan"]);
   check(
-    "données persistées dans le store",
+    "Bearer ID token + tenant header sur tous les appels (sauf le 1er tenant)",
+    seenAuth.length === 4 &&
+      seenAuth.every((h) => h === `Bearer ${TOKEN}`) &&
+      seenTenant[0] === undefined && // appel tenant sans header
+      seenTenant.slice(1).every((h) => h === "org-1") &&
+      !seenAuth.some((h) => h.includes("Promise")),
+    JSON.stringify({ seenAuth, seenTenant })
+  );
+  const persisted = await store.get(["accountBudget", "accountBudgetError", "consoleCredits", "subscriptionPlan", "tenant"]);
+  check(
+    "données + tenant persistés dans le store",
     persisted.accountBudget?.vibe?.usage_percentage === 42 &&
       persisted.accountBudgetError === null &&
       persisted.consoleCredits === null &&
-      persisted.subscriptionPlan?.plan === "pro",
-    JSON.stringify(persisted.accountBudget?.vibe?.usage_percentage)
+      persisted.subscriptionPlan?.plan === "pro" &&
+      persisted.tenant?.organizationId === "org-1",
+    JSON.stringify(persisted.tenant?.organizationId)
   );
 
-  // régression : token passé tel quel dans le header (jamais "[object Promise]")
-  const seenAuth = [];
+  // 2e refresh dans la foulée : tenant relu du cache (pas d'appel TENANT_URL)
+  let tenantCalls = 0;
   const fetchImpl2 = async (url, opts) => {
-    seenAuth.push(opts?.headers?.Authorization);
+    if (url === TENANT_URL) tenantCalls++;
     if (url === API_BUDGET_URL) {
-      return { ok: true, status: 200, redirected: false, url, json: async () => ({ vibe_budget: { usage_percentage: 10, initial_budget: 255 } }) };
+      return { ok: true, status: 200, redirected: false, url, json: async () => ({ vibe_budget: { usage_percentage: 50, initial_budget: 255 } }) };
     }
     return { ok: false, status: 404, redirected: false, url, json: async () => ({}) };
   };
   const s3 = await refreshAccount({ store, fetchImpl: fetchImpl2, token: TOKEN, t: tFake });
-  check(
-    "Authorization = Bearer <string> sur tous les appels",
-    seenAuth.length === 3 &&
-      seenAuth.every((h) => h === `Bearer ${TOKEN}`) &&
-      !seenAuth.some((h) => h.includes("Promise")),
-    JSON.stringify(seenAuth)
-  );
-  check("refresh -> budget ok", s3.accountBudget?.vibe?.usage_percentage === 10);
+  check("tenant en cache 24 h (pas de nouvel appel) + budget rafraîchi", tenantCalls === 0 && s3.accountBudget?.vibe?.usage_percentage === 50);
 
   rmSync(dir, { recursive: true, force: true });
 }

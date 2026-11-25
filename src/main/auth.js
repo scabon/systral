@@ -1,11 +1,14 @@
 // Systral - connexion au compte Mistral SANS copier-coller de cookie ni
-// fenêtre intégrée : **device flow OAuth2 (RFC 8628)**, comme monstral.
+// fenêtre intégrée : **authorization code flow + PKCE S256 avec redirect
+// loopback** (http://127.0.0.1:8766/callback), exactement comme la CLI Vibe.
+// C'est ce flow qui délivre un access token audience api.mistral.ai, accepté
+// par l'API (le device flow émet un token « Sign in » refusé 401 — testé
+// 2026-11-26).
 //
-// Le navigateur PAR DÉFAUT s'ouvre sur verification_uri_complete (SSO
-// instantané si une session Mistral y est déjà active) ; l'app polle
-// https://auth.mistral.ai/oauth2/token jusqu'à obtention des tokens.
-// L'access token (audience api.mistral.ai) est stocké CHIFFRÉ via
-// safeStorage dans le store JSON — jamais loggé, jamais copié ailleurs.
+// Le navigateur PAR DÉFAUT s'ouvre sur l'URL d'autorisation (SSO instantané
+// si une session Mistral y est déjà active) ; l'app écoute le callback sur
+// 127.0.0.1:8766 et échange le code contre les tokens. Les tokens sont stockés
+// CHIFFRÉS via safeStorage dans le store JSON — jamais loggés, jamais copiés.
 // La conso se lit ensuite en Bearer sur api.mistral.ai/v1/billing/budget
 // (voir budget.js) : plus besoin du cookie ory_session admin.mistral.ai.
 //
@@ -42,8 +45,10 @@ const decrypt = async (s) => {
 const LEGACY_PARTITION = "persist:mistral";
 const LEGACY_URL = "https://admin.mistral.ai/";
 
+const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
+
 let storeRef = null;
-let pending = null; // promesse du poll de login en cours (ou null)
+let pending = null; // promesse du login en cours (ou null)
 
 function bindStore(store) {
   storeRef = store;
@@ -64,71 +69,67 @@ async function ensureAccessToken() {
   });
 }
 
-// Démarre un device flow : ouvre le navigateur par défaut sur la page de
-// vérification et lance le poll en arrière-plan. Renvoie immédiatement le
-// code à valider (affiché dans le panneau) ; `promise` résout true/false.
-// `fetchImpl`/`openUrl` injectables (tests) ; par défaut fetch global +
-// shell.openExternal.
-async function startLogin({ fetchImpl = fetch, openUrl } = {}) {
-  const open = openUrl ?? ((url) => shell.openExternal(url).catch(() => {}));
+// Token à présenter à api.mistral.ai en Bearer : l'**ID token** (aud=client_id)
+// — l'access token reçoit {"detail":"Invalid API Key"} (testé 2026-11-26).
+async function ensureApiToken() {
+  return oauth.ensureIdToken({
+    store: storeRef,
+    encrypt,
+    decrypt,
+    fetchImpl: fetch,
+  });
+}
+
+// Démarre un code flow + PKCE : ouvre le navigateur par défaut sur l'URL
+// d'autorisation et attend le callback loopback. Renvoie immédiatement l'URL
+// (affichée dans le panneau) ; `promise` résout true/false.
+// `fetchImpl`/`openUrl`/`waitCallback` injectables (tests).
+async function startLogin({ fetchImpl = fetch, openUrl, waitCallback } = {}) {
   if (pending) return { pending: true, alreadyRunning: true, promise: pending };
-  const start = await oauth.startDeviceFlow({ fetchImpl });
-  const url = start.verificationUriComplete || start.verificationUri;
-  if (url) {
-    await open(url);
-  }
+  const open = openUrl ?? ((url) => shell.openExternal(url).catch(() => {}));
+  const { verifier, challenge } = oauth.makePkce();
+  const state = oauth.randomToken(32);
+  const nonce = oauth.randomToken(32);
+  const authorizationUrl = oauth.buildAuthorizationUrl({
+    state,
+    nonce,
+    codeChallenge: challenge,
+  });
+  const wait = waitCallback ?? (() =>
+    oauth.waitForCallback({ port: oauth.CALLBACK_PORT, state, timeoutMs: LOGIN_TIMEOUT_MS })
+  );
   const promise = (async () => {
-    let intervalMs = Math.max(5, start.interval) * 1000;
-    const deadline = Date.now() + start.expiresIn * 1000;
-    let fatal = 0;
-    console.log(
-      `[systral] device flow: poll toutes les ${intervalMs} ms, code=${start.userCode}, expire dans ${start.expiresIn} s`
-    );
-    while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, intervalMs));
-      if (Date.now() >= deadline) break;
-      try {
-        const tokens = await oauth.pollDeviceToken({
-          fetchImpl,
-          deviceCode: start.deviceCode,
-        });
-        await oauth.saveTokens({ store: storeRef, encrypt, tokens });
-        console.log("[systral] device flow: tokens reçus et stockés");
-        return true;
-      } catch (err) {
-        if (err?.oauthError === "authorization_pending") {
-          fatal = 0;
-          continue;
-        }
-        if (err?.oauthError === "slow_down") {
-          intervalMs += 5000;
-          continue;
-        }
-        // erreur fatale (403 Cloudflare, réseau…) : on abandonne après 3
-        // consécutives — une erreur isolée ne tue pas le flow
-        fatal++;
-        console.log(
-          `[systral] device flow poll: ${err?.oauthError ?? err?.message} (HTTP ${err?.status ?? "?"}) body=${String(err?.body ?? "").slice(0, 160)} [${fatal}/3]`
+    try {
+      console.log("[systral] code flow: écoute 127.0.0.1:8766, ouverture du navigateur…");
+      const cbPromise = wait(); // le serveur écoute AVANT l'ouverture du navigateur
+      await open(authorizationUrl);
+      const { code } = await cbPromise;
+      const tokens = await oauth.exchangeCode({
+        fetchImpl,
+        code,
+        codeVerifier: verifier,
+      });
+      await oauth.saveTokens({ store: storeRef, encrypt, tokens });
+      console.log("[systral] code flow: tokens reçus et stockés");
+      return true;
+    } catch (err) {
+      if (err?.code === "EADDRINUSE") {
+        console.error("[systral] code flow: port 8766 déjà pris (CLI Vibe ?) — login impossible");
+      } else {
+        console.error(
+          `[systral] code flow: échec ${err?.oauthError ?? err?.message ?? err} (HTTP ${err?.status ?? "?"})`
         );
-        if (fatal >= 3) return false;
       }
+      return false;
     }
-    console.log("[systral] device flow: deadline atteinte sans tokens");
-    return false;
   })();
   pending = promise.finally(() => {
     pending = null;
   });
-  return {
-    pending: true,
-    userCode: start.userCode,
-    verificationUri: url,
-    expiresIn: start.expiresIn,
-    promise: pending,
-  };
+  return { pending: true, authorizationUrl, promise: pending };
 }
 
-// Attend la fin du login en cours (si un poll tourne).
+// Attend la fin du login en cours (si un flow tourne).
 async function whenSettled() {
   return pending ?? Promise.resolve(false);
 }
@@ -151,6 +152,7 @@ module.exports = {
   bindStore,
   isConnected,
   ensureAccessToken,
+  ensureApiToken,
   startLogin,
   whenSettled,
   logout,

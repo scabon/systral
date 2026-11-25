@@ -2,14 +2,15 @@
 // (porté du background de Netstral). Pur, testable en Node.
 
 const PLAN_PATTERNS = [
-  [/(enterprise|entreprise)/i, "enterprise"],
-  [/^(free|gratuit)$/i, "free"],
-  [/^pro$/i, "pro"],
-  [/^(basic|starter)$/i, "basic"],
-  [/^(team|équipe)$/i, "team"],
-  [/^scale$/i, "scale"],
-  [/(trial|essai)/i, "trial"],
-  [/(payg|pay[- ]as[- ]you[- ]go)/i, "payg"],
+  [/\b(enterprise|entreprise)\b/i, "enterprise"],
+  [/\b(free|gratuit)\b/i, "free"],
+  [/\bpro\b/i, "pro"],
+  [/\b(basic|starter)\b/i, "basic"],
+  [/\b(team|équipe)\b/i, "team"],
+  [/\bscale\b/i, "scale"],
+  [/\b(trial|essai)\b/i, "trial"],
+  [/\b(payg|pay[- ]?as[- ]?you[- ]?go)\b/i, "payg"],
+  [/\b(individual|particulier)\b/i, "individual"], // plan_name « INDIVIDUAL » (/v1/billing/subscription)
 ];
 
 // Aplati un objet JSON en "chemin.pointé=valeur" pour les chaînes (profondeur 5).

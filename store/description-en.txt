@@ -5,7 +5,7 @@ Systral shows the percentage of your Mistral account already used in the native 
 Features:
 - Native % badge on the Windows taskbar (readable up to 99), with an option to turn it off
 - Compact window: usage, account, end-of-period projection, settings, help
-- Sign in to your Mistral account via OAuth2 device flow — your browser opens the Mistral verification page, no password or code to paste
+- Sign in to your Mistral account via OAuth2 (code flow + PKCE, like the Vibe CLI) — your browser opens the Mistral authorization page, no password or code to paste
 - No API key, no intermediary server: the OAuth token is stored encrypted on your machine (safeStorage), your data never leaves your machine
 - Automatic refresh every 30 minutes + manual refresh
 - Native notifications at the alert threshold and when the quota resets
