@@ -88,17 +88,6 @@ def seed_store(userdata, lang, theme):
                 "reset_at": reset_at,
             },
         },
-        "consoleCredits": {
-            "fetchedAt": now,
-            "source": "api-credits",
-            "wallet_amount": 0,
-            "credit_notes_amount": 0,
-            "ongoing_usage_balance": 0,
-            "spent": 0,
-            "total": 0,
-            "currency": "EUR",
-            "usage_percentage": None,
-        },
         "subscriptionPlan": {
             "fetchedAt": now,
             "source": "api-subscription:demo",

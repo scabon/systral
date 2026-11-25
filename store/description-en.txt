@@ -1,6 +1,6 @@
 Track your Mistral usage at all times — right on the Windows taskbar.
 
-Systral shows the percentage of your Mistral account already used in the native taskbar badge (like Teams/Outlook notifications), plus a compact window that fits its content: amount in euros, plan, PAYG credits, reset date and end-of-period projection. One click on the icon opens chat.mistral.ai.
+Systral shows the percentage of your Mistral account already used in the native taskbar badge (like Teams/Outlook notifications), plus a compact window that fits its content: amount in euros, plan, reset date and end-of-period projection. One click on the icon opens chat.mistral.ai.
 
 Features:
 - Native % badge on the Windows taskbar (readable up to 99), with an option to turn it off

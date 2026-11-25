@@ -1,6 +1,6 @@
 Suivez votre consommation Mistral en permanence — directement sur la barre des tâches de Windows.
 
-Systral affiche le pourcentage consommé de votre compte Mistral dans le badge natif de la barre des tâches (comme les notifications de Teams/Outlook), et dans une fenêtre compacte qui s'ajuste à son contenu : montant en euros, plan, crédits PAYG, date de réinitialisation et projection de fin de période. Un clic sur l'icône ouvre chat.mistral.ai.
+Systral affiche le pourcentage consommé de votre compte Mistral dans le badge natif de la barre des tâches (comme les notifications de Teams/Outlook), et dans une fenêtre compacte qui s'ajuste à son contenu : montant en euros, plan, date de réinitialisation et projection de fin de période. Un clic sur l'icône ouvre chat.mistral.ai.
 
 Fonctionnalités :
 - Badge % natif sur la barre des tâches Windows (lisible jusqu'à 99), avec option pour le désactiver

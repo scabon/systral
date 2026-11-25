@@ -2,13 +2,12 @@
 // header Bearer + headers tenant (x-external-organization-id), résolution du
 // tenant via /v1/users/me/workspaces (cache 24 h dans le store), parsing de
 // /v1/billing/budget (vibe_budget prioritaire, JSON plat), plan via
-// /v1/billing/subscription, crédits 404 traité comme source indisponible,
-// 401 géré, refreshAccount écrit les bonnes clés (et erreurs) dans le store.
+// /v1/billing/subscription, 401 géré, refreshAccount écrit les bonnes clés
+// (et erreurs) dans le store. La partie crédits PAYG a été retirée.
 // Usage : node tests/budget-smoke.mjs
 import pkg from "../src/main/budget.js";
 
 const {
-  fetchConsoleCredits,
   fetchAccountBudget,
   fetchSubscriptionPlan,
   resolveTenant,
@@ -16,7 +15,6 @@ const {
   refreshAccount,
   API_BUDGET_URL,
   API_SUBSCRIPTION_URL,
-  API_CREDITS_URL,
   TENANT_URL,
 } = pkg;
 
@@ -81,40 +79,6 @@ const tFake = (key, subs) =>
   check("pas de workspace -> err_no_tenant", !rEmpty.ok && rEmpty.error === "err_no_tenant");
 }
 
-// --- crédits PAYG : 200 avec wallet, puis 404 = indisponible sans erreur ---
-{
-  const calls = [];
-  const fetchImpl = async (url, opts) => {
-    calls.push({ url, opts });
-    return {
-      ok: true,
-      status: 200,
-      redirected: false,
-      url,
-      json: async () => ({ wallet_amount: 10, credit_notes_amount: 5, ongoing_usage_balance: 6, currency: "EUR" }),
-    };
-  };
-  const r = await fetchConsoleCredits({ fetchImpl, token: TOKEN, headers: TENANT_HEADERS });
-  check("credits url", calls[0].url === API_CREDITS_URL);
-  check(
-    "Bearer + tenant headers transmis",
-    calls[0].opts.headers.Authorization === `Bearer ${TOKEN}` &&
-      calls[0].opts.headers["x-external-organization-id"] === "org-1"
-  );
-  check(
-    "credits parsés",
-    r.ok && r.consoleCredits.total === 15 && r.consoleCredits.spent === 6 && Math.abs(r.consoleCredits.usage_percentage - 40) < 1e-9,
-    JSON.stringify(r.consoleCredits)
-  );
-
-  const r404 = await fetchConsoleCredits({
-    fetchImpl: async (url) => ({ ok: false, status: 404, redirected: false, url, json: async () => ({}) }),
-    token: TOKEN,
-    headers: TENANT_HEADERS,
-  });
-  check("credits 404 -> indisponible sans erreur", r404.ok && r404.consoleCredits === null && r404.unavailable === true);
-}
-
 // --- /v1/billing/budget : JSON plat, vibe_budget prioritaire ---
 {
   const calls = [];
@@ -160,7 +124,7 @@ const tFake = (key, subs) =>
     !r401.ok && r401.error.includes("err_token_http") && r401.error.includes("401"),
     r401.error
   );
-  const rRedir = await fetchConsoleCredits({
+  const rRedir = await fetchAccountBudget({
     fetchImpl: async () => ({ ok: true, status: 200, redirected: true, url: "https://auth.mistral.ai/login" }),
     token: TOKEN,
     t: tFake,
@@ -177,11 +141,11 @@ const tFake = (key, subs) =>
       status: 200,
       redirected: false,
       url,
-      json: async () => ({ subscription: { plan: "pro" }, status: "active" }),
+      json: async () => ({ plan_name: "INDIVIDUAL", payg_enabled: false, enterprise: false }),
     };
   };
   const r = await fetchSubscriptionPlan({ fetchImpl, token: TOKEN, headers: TENANT_HEADERS });
-  check("plan détecté", r.ok && r.subscriptionPlan.plan === "pro" && r.subscriptionPlan.source === "api-subscription", JSON.stringify(r.subscriptionPlan?.plan));
+  check("plan détecté (INDIVIDUAL)", r.ok && r.subscriptionPlan.plan === "individual" && r.subscriptionPlan.source === "api-subscription", JSON.stringify(r.subscriptionPlan?.plan));
 }
 
 // --- refreshAccount : tenant résolu puis mis en cache, store, sans token ---
@@ -190,9 +154,9 @@ const tFake = (key, subs) =>
   const store = createStore(join(dir, "store.json"));
   // sans token : tout échoue vite, erreurs (clés i18n) écrites, pas de crash
   const summary = await refreshAccount({ store, token: null, t: tFake });
-  check("sans token -> err_no_token", summary.consoleCreditsError === "err_no_token" && summary.accountBudget === null);
-  const st = await store.get(["consoleCreditsError", "accountBudgetError"]);
-  check("erreurs persistées dans le store", st.consoleCreditsError === "err_no_token" && st.accountBudgetError === "err_no_token");
+  check("sans token -> err_no_token", summary.accountBudgetError === "err_no_token" && summary.accountBudget === null && summary.subscriptionPlanError === "err_no_token");
+  const st = await store.get(["accountBudgetError", "subscriptionPlanError"]);
+  check("erreurs persistées dans le store", st.accountBudgetError === "err_no_token" && st.subscriptionPlanError === "err_no_token");
 
   const seenAuth = [];
   const seenTenant = [];
@@ -218,37 +182,33 @@ const tFake = (key, subs) =>
       };
     }
     if (url === API_SUBSCRIPTION_URL) {
-      return { ok: true, status: 200, redirected: false, url, json: async () => ({ plan: "pro" }) };
+      return { ok: true, status: 200, redirected: false, url, json: async () => ({ plan_name: "INDIVIDUAL" }) };
     }
-    // credits : 404 (endpoint inexistant côté API publique)
     return { ok: false, status: 404, redirected: false, url, json: async () => ({}) };
   };
   const s2 = await refreshAccount({ store, fetchImpl, token: TOKEN, t: tFake });
   check(
-    "refresh avec token -> tenant résolu, budget ok, crédits 404 silencieux, plan ok",
+    "refresh avec token -> tenant résolu, budget ok, plan ok",
     s2.accountBudget?.vibe?.usage_percentage === 42 &&
       s2.accountBudgetError === null &&
-      s2.consoleCredits === null &&
-      s2.consoleCreditsError === null &&
-      s2.subscriptionPlan?.plan === "pro",
-    JSON.stringify({ b: s2.accountBudget?.vibe?.usage_percentage, c: s2.consoleCreditsError, p: s2.subscriptionPlan?.plan })
+      s2.subscriptionPlan?.plan === "individual",
+    JSON.stringify({ b: s2.accountBudget?.vibe?.usage_percentage, p: s2.subscriptionPlan?.plan })
   );
   check(
-    "Bearer ID token + tenant header sur tous les appels (sauf le 1er tenant)",
-    seenAuth.length === 4 &&
+    "Bearer ID token + tenant header sur les appels billing (pas sur l'appel tenant)",
+    seenAuth.length === 3 &&
       seenAuth.every((h) => h === `Bearer ${TOKEN}`) &&
-      seenTenant[0] === undefined && // appel tenant sans header
+      seenTenant[0] === undefined &&
       seenTenant.slice(1).every((h) => h === "org-1") &&
       !seenAuth.some((h) => h.includes("Promise")),
     JSON.stringify({ seenAuth, seenTenant })
   );
-  const persisted = await store.get(["accountBudget", "accountBudgetError", "consoleCredits", "subscriptionPlan", "tenant"]);
+  const persisted = await store.get(["accountBudget", "accountBudgetError", "subscriptionPlan", "tenant"]);
   check(
     "données + tenant persistés dans le store",
     persisted.accountBudget?.vibe?.usage_percentage === 42 &&
       persisted.accountBudgetError === null &&
-      persisted.consoleCredits === null &&
-      persisted.subscriptionPlan?.plan === "pro" &&
+      persisted.subscriptionPlan?.plan === "individual" &&
       persisted.tenant?.organizationId === "org-1",
     JSON.stringify(persisted.tenant?.organizationId)
   );

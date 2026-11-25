@@ -56,10 +56,9 @@ async function getSettings() {
 
 async function getBadgeState() {
   const settings = await getSettings();
-  const st = await ctx.store.get(["consoleCredits", "accountBudget"]);
+  const st = await ctx.store.get("accountBudget");
   return badgeCore.computeBadgeState({
     settings,
-    consoleCredits: st.consoleCredits,
     accountBudget: st.accountBudget,
   });
 }
@@ -67,8 +66,6 @@ async function getBadgeState() {
 async function getState() {
   const settings = await getSettings();
   const st = await ctx.store.get([
-    "consoleCredits",
-    "consoleCreditsError",
     "accountBudget",
     "accountBudgetError",
     "subscriptionPlan",
@@ -93,8 +90,6 @@ async function getState() {
       taskbarBadge: settings.taskbarBadge !== false,
     },
     account: {
-      consoleCredits: st.consoleCredits ?? null,
-      consoleCreditsError: st.consoleCreditsError ?? null,
       accountBudget: st.accountBudget ?? null,
       accountBudgetError: st.accountBudgetError ?? null,
       subscriptionPlan: st.subscriptionPlan ?? null,
@@ -105,8 +100,6 @@ async function getState() {
 
 async function getAccountSummary() {
   const st = await ctx.store.get([
-    "consoleCredits",
-    "consoleCreditsError",
     "accountBudget",
     "accountBudgetError",
     "subscriptionPlan",
@@ -184,7 +177,6 @@ async function refreshBudgetAndBadge() {
     });
   } else {
     await ctx.store.set({
-      consoleCreditsError: null,
       accountBudgetError: null,
       subscriptionPlanError: null,
     });
@@ -409,7 +401,7 @@ app.whenReady().then(async () => {
     const keys = Object.keys(changes);
     if (
       keys.some((k) =>
-        ["consoleCredits", "accountBudget", "subscriptionPlan", "settings"].includes(k)
+        ["accountBudget", "subscriptionPlan", "settings"].includes(k)
       )
     ) {
       updateBadge().catch((e) => console.error("[systral] updateBadge:", e));
@@ -762,7 +754,6 @@ async function runProbe() {
     models: "https://api.mistral.ai/v1/models",
     budget: budget.API_BUDGET_URL,
     subscription: budget.API_SUBSCRIPTION_URL,
-    credits: budget.API_CREDITS_URL,
   };
   for (const [name, url] of Object.entries(urls)) {
     try {

@@ -18,7 +18,6 @@ const consoDetailEl = $("conso-detail");
 const consoSourceEl = $("conso-source");
 const planRowEl = $("plan-row");
 const accPlanEl = $("acc-plan");
-const accWalletEl = $("acc-wallet");
 const accResetEl = $("acc-reset");
 const accResetInEl = $("acc-reset-in");
 const accErrorEl = $("acc-error");
@@ -181,15 +180,6 @@ function render(state) {
     planRowEl.classList.add("hidden");
   }
 
-  const credits = acc.consoleCredits;
-  if (credits && credits.total != null) {
-    accWalletEl.textContent =
-      credits.total > 0
-        ? t("wallet_restants", { n: fmtEUR(credits.total - (credits.spent ?? 0), credits.currency) })
-        : t("wallet_none");
-  } else {
-    accWalletEl.textContent = "—";
-  }
 
   if (b?.resetAt) {
     accResetEl.textContent = fmtDate(b.resetAt);
@@ -213,8 +203,8 @@ function render(state) {
   //   (port netstral 709396b).
   const hasAccountSource = b?.mode === "account";
   const err = hasAccountSource
-    ? (acc.consoleCreditsError ?? acc.accountBudgetError ?? null)
-    : (acc.consoleCreditsError ?? acc.accountBudgetError ?? acc.subscriptionPlanError ?? null);
+    ? (acc.accountBudgetError ?? null)
+    : (acc.accountBudgetError ?? acc.subscriptionPlanError ?? null);
   const link = Object.assign(document.createElement("a"), {
     href: "https://console.mistral.ai/",
     textContent: "console.mistral.ai",
@@ -304,18 +294,30 @@ taskbarBadgeEl.addEventListener("change", () =>
   saveSettings({ taskbarBadge: taskbarBadgeEl.checked })
 );
 
+// Statut de connexion affiché 60 s puis effacé (les messages permanents
+// passent par render/load, pas par authStatusEl).
+let authStatusTimer = null;
+function flashAuthStatus(text, ms = 60000) {
+  authStatusEl.textContent = text;
+  clearTimeout(authStatusTimer);
+  authStatusTimer = setTimeout(() => {
+    if (authStatusEl.textContent === text) authStatusEl.textContent = "";
+  }, ms);
+}
+
+
 // Connexion au compte Mistral : code flow OAuth2 + PKCE — le navigateur par
 // défaut s'ouvre sur la page d'autorisation Mistral, l'app attend le callback
 // loopback (127.0.0.1:8766) en arrière-plan. Lien affiché ici ; les tokens
 // sont stockés chiffrés côté main (safeStorage), rien à copier-coller.
 btnConnect.addEventListener("click", async () => {
   const connected = accConnEl.dataset.connected === "1";
-  authStatusEl.textContent = connected ? t("auth_logged_out") : t("auth_login_hint");
+  flashAuthStatus(connected ? t("auth_logged_out") : t("auth_login_hint"));
   btnConnect.disabled = true;
   try {
     if (connected) {
       await api.authLogout();
-      authStatusEl.textContent = t("auth_logged_out");
+      flashAuthStatus(t("auth_logged_out"));
     } else {
       const r = await api.authLogin();
       if (r.pending && r.authorizationUrl) {
@@ -332,7 +334,7 @@ btnConnect.addEventListener("click", async () => {
         const parts = t("auth_login_pending").split("{link}");
         authStatusEl.append(parts[0], link, parts[1] ?? "");
       } else {
-        authStatusEl.textContent = r.ok ? t("auth_login_done") : t("auth_login_timeout");
+        flashAuthStatus(r.ok ? t("auth_login_done") : t("auth_login_timeout"));
       }
     }
   } finally {
@@ -393,7 +395,7 @@ api.onStoreChanged(() => load());
 api.onBadgeChanged(() => load());
 api.onAuthChanged((p) => {
   // fin du code flow : si connecté, remplace le message « autorisez »
-  if (p?.connected) authStatusEl.textContent = t("auth_login_done");
+  if (p?.connected) flashAuthStatus(t("auth_login_done"));
   load();
 });
 api.onShowView((view) => showView(view));

@@ -4,8 +4,8 @@ Captures 1920x1080 PNG générées par `tools/screenshot.py` (exe packagé + use
 de démo seedé : budget Vibe à 46 %, plan Pro, état « connecté »).
 
 ## panel-light-en.png
-- EN: The main window: usage at a glance — 46 % of the Vibe plan, amount in EUR, plan, PAYG credits, reset date and end-of-period projection.
-- FR : La fenêtre principale : la conso en un coup d'œil — 46 % du plan Vibe, montant en euros, plan, crédits PAYG, date de réinitialisation et projection de fin de période.
+- EN: The main window: usage at a glance — 46 % of the Vibe plan, amount in EUR, plan, reset date and end-of-period projection.
+- FR : La fenêtre principale : la conso en un coup d'œil — 46 % du plan Vibe, montant en euros, plan, date de réinitialisation et projection de fin de période.
 
 ## panel-dark-en.png
 - EN: Systral follows your theme — here in dark mode, selectable in Settings.

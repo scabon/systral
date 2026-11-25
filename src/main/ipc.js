@@ -49,10 +49,8 @@ function registerIpc(ctx) {
   ipcMain.handle("auth:logout", async () => {
     await ctx.auth.logout();
     await ctx.store.set({
-      consoleCredits: null,
       accountBudget: null,
       subscriptionPlan: null,
-      consoleCreditsError: null,
       accountBudgetError: null,
       subscriptionPlanError: null,
     });

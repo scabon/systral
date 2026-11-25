@@ -6,7 +6,7 @@
 const SystralChangelogData = [
   {
     h: "v1.2.0 — connexion par code flow OAuth2 + PKCE, conso via l'API Mistral",
-    p: "Le bouton « Se connecter » n'ouvre plus de fenêtre intégrée : votre navigateur s'ouvre sur la page d'autorisation Mistral (code flow OAuth2 + PKCE, redirect local 127.0.0.1:8766, comme la CLI Vibe) et Systral stocke les jetons <b>chiffrés sur la machine</b> (safeStorage) — aucun cookie, rien à copier-coller. La consommation se lit en Bearer sur l'API Mistral (`api.mistral.ai/v1/billing/budget`) avec l'ID token + l'organisation du compte : plan Vibe « X € sur Y € », palier (ex. Individuel) et réinitialisation affichés en temps réel. Les crédits PAYG ne sont pas exposés par l'API publique : la tuile affiche « — ».",
+    p: "Le bouton « Se connecter » n'ouvre plus de fenêtre intégrée : votre navigateur s'ouvre sur la page d'autorisation Mistral (code flow OAuth2 + PKCE, redirect local 127.0.0.1:8766, comme la CLI Vibe) et Systral stocke les jetons <b>chiffrés sur la machine</b> (safeStorage) — aucun cookie, rien à copier-coller. La consommation se lit en Bearer sur l'API Mistral (`api.mistral.ai/v1/billing/budget`) avec l'ID token + l'organisation du compte : plan Vibe « X € sur Y € », palier (ex. Individuel) et réinitialisation affichés en temps réel. La partie crédits PAYG est retirée (non exposée par l'API publique).",
   },
   {
     h: "v1.1.0 — première version sans cookie",

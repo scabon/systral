@@ -35,7 +35,7 @@ function badgeColor(pct, settings) {
 }
 
 // Choisit la source de % la plus fraîche et la plus pertinente.
-function pickBudgetRecord(consoleCredits, accountBudget, now = Date.now(), ttlMs = BUDGET_TTL_MS) {
+function pickBudgetRecord(accountBudget, now = Date.now(), ttlMs = BUDGET_TTL_MS) {
   const fresh = (rec) => rec && now - rec.fetchedAt < ttlMs;
   if (fresh(accountBudget)) {
     if (accountBudget.vibe) {
@@ -59,21 +59,14 @@ function pickBudgetRecord(consoleCredits, accountBudget, now = Date.now(), ttlMs
       };
     }
   }
-  if (
-    fresh(consoleCredits) &&
-    consoleCredits.usage_percentage != null &&
-    (consoleCredits.total ?? 0) > 0
-  ) {
-    return { ...consoleCredits, label: "crédits PAYG", labelKey: "badge_payg" };
-  }
   return null;
 }
 
 // État du badge, partagé entre le badge natif (taskbar/dock) et la fenêtre :
 // même source prioritaire, même % et même couleur.
-function computeBadgeState({ settings, consoleCredits, accountBudget, now = Date.now() }) {
+function computeBadgeState({ settings, accountBudget, now = Date.now() }) {
   const s = { ...DEFAULT_SETTINGS, ...(settings ?? {}) };
-  const record = pickBudgetRecord(consoleCredits, accountBudget, now);
+  const record = pickBudgetRecord(accountBudget, now);
   if (!record) {
     return { mode: "none", pct: null, color: null };
   }
