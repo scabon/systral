@@ -35,6 +35,12 @@ class OAuthError extends Error {
   }
 }
 
+// auth.mistral.ai est derrière Cloudflare : comme pour le BFF billing, un
+// client node/undici sans UA navigateur peut être traité différemment
+// (challenge 403 HTML au lieu du JSON attendu).
+const BROWSER_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
+
 async function postForm(fetchImpl, url, params) {
   const body = new URLSearchParams(params).toString();
   const ctrl = new AbortController();
@@ -44,6 +50,7 @@ async function postForm(fetchImpl, url, params) {
     response = await fetchImpl(url, {
       method: "POST",
       headers: {
+        "User-Agent": BROWSER_UA,
         "Content-Type": "application/x-www-form-urlencoded",
         Accept: "application/json",
       },
@@ -126,11 +133,13 @@ async function refreshTokens({ fetchImpl = fetch, refreshToken }) {
 }
 
 // Stockage chiffré dans le store JSON : { oauth: { access, refresh, expiry } }
-// où access/refresh sont des strings base64 chiffrées par `encrypt`.
+// où access/refresh sont des strings base64 chiffrées par `encrypt` (async :
+// safeStorage.encryptStringAsync côté Electron ; `await` sur une valeur
+// synchrone fonctionne aussi, les tests passent des encrypt/decrypt sync).
 async function saveTokens({ store, encrypt, tokens, now = Date.now() }) {
   const record = {
-    access: encrypt(tokens.accessToken),
-    refresh: tokens.refreshToken ? encrypt(tokens.refreshToken) : "",
+    access: await encrypt(tokens.accessToken),
+    refresh: tokens.refreshToken ? await encrypt(tokens.refreshToken) : "",
     expiry: now + tokens.expiresIn * 1000,
   };
   await store.set({ oauth: record });
@@ -140,8 +149,8 @@ async function saveTokens({ store, encrypt, tokens, now = Date.now() }) {
 async function loadTokens({ store, decrypt }) {
   const { oauth } = await store.get("oauth");
   if (!oauth || typeof oauth.access !== "string" || !oauth.access) return null;
-  const accessToken = decrypt(oauth.access) ?? "";
-  const refreshToken = oauth.refresh ? decrypt(oauth.refresh) ?? "" : "";
+  const accessToken = (await decrypt(oauth.access)) ?? "";
+  const refreshToken = oauth.refresh ? (await decrypt(oauth.refresh)) ?? "" : "";
   if (!accessToken && !refreshToken) return null;
   return {
     accessToken,

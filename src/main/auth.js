@@ -18,12 +18,16 @@ const oauth = require("./oauth.js");
 
 // Chiffrement des tokens : safeStorage (DPAPI Windows / Keychain macOS /
 // kwallet Linux) quand dispo, base64 brut sinon (dégradé, ex. headless).
-const encrypt = (s) =>
+// On garde les API SYNC (encryptString/decryptString) malgré la dépréciation :
+// testé le 2026-11-26 sur Electron 45/Windows, le roundtrip async
+// (encryptStringAsync -> decryptStringAsync) échoue, le sync fonctionne.
+// Fonctions async côté interface (oauth.js awaite encrypt/decrypt).
+const encrypt = async (s) =>
   safeStorage.isEncryptionAvailable()
     ? safeStorage.encryptString(s).toString("base64")
     : Buffer.from(s, "utf8").toString("base64");
 
-const decrypt = (s) => {
+const decrypt = async (s) => {
   try {
     const buf = Buffer.from(s, "base64");
     return safeStorage.isEncryptionAvailable()
@@ -63,35 +67,53 @@ async function ensureAccessToken() {
 // Démarre un device flow : ouvre le navigateur par défaut sur la page de
 // vérification et lance le poll en arrière-plan. Renvoie immédiatement le
 // code à valider (affiché dans le panneau) ; `promise` résout true/false.
-async function startLogin() {
+// `fetchImpl`/`openUrl` injectables (tests) ; par défaut fetch global +
+// shell.openExternal.
+async function startLogin({ fetchImpl = fetch, openUrl } = {}) {
+  const open = openUrl ?? ((url) => shell.openExternal(url).catch(() => {}));
   if (pending) return { pending: true, alreadyRunning: true, promise: pending };
-  const start = await oauth.startDeviceFlow({ fetchImpl: fetch });
+  const start = await oauth.startDeviceFlow({ fetchImpl });
   const url = start.verificationUriComplete || start.verificationUri;
   if (url) {
-    await shell.openExternal(url).catch(() => {});
+    await open(url);
   }
   const promise = (async () => {
     let intervalMs = Math.max(5, start.interval) * 1000;
     const deadline = Date.now() + start.expiresIn * 1000;
+    let fatal = 0;
+    console.log(
+      `[systral] device flow: poll toutes les ${intervalMs} ms, code=${start.userCode}, expire dans ${start.expiresIn} s`
+    );
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, intervalMs));
       if (Date.now() >= deadline) break;
       try {
         const tokens = await oauth.pollDeviceToken({
-          fetchImpl: fetch,
+          fetchImpl,
           deviceCode: start.deviceCode,
         });
         await oauth.saveTokens({ store: storeRef, encrypt, tokens });
+        console.log("[systral] device flow: tokens reçus et stockés");
         return true;
       } catch (err) {
-        if (err?.oauthError === "authorization_pending") continue;
+        if (err?.oauthError === "authorization_pending") {
+          fatal = 0;
+          continue;
+        }
         if (err?.oauthError === "slow_down") {
           intervalMs += 5000;
           continue;
         }
-        return false; // refusé / expiré / réseau
+        // erreur fatale (403 Cloudflare, réseau…) : on abandonne après 3
+        // consécutives — une erreur isolée ne tue pas le flow
+        fatal++;
+        console.log(
+          `[systral] device flow poll: ${err?.oauthError ?? err?.message} (HTTP ${err?.status ?? "?"}) body=${String(err?.body ?? "").slice(0, 160)} [${fatal}/3]`
+        );
+        if (fatal >= 3) return false;
       }
     }
+    console.log("[systral] device flow: deadline atteinte sans tokens");
     return false;
   })();
   pending = promise.finally(() => {

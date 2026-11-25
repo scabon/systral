@@ -516,6 +516,45 @@ async function runSmoke() {
     await tmpStore.set({ oauth: null });
     const tok3 = await oauth.ensureAccessToken({ store: tmpStore, encrypt: enc, decrypt: dec, fetchImpl: mockFetch2 });
     check("ensureAccessToken sans tokens -> null", tok3 === null && refreshCalls === 1);
+
+    // device flow de bout en bout via auth.startLogin (fetch + ouverture
+    // navigateur mockés) : pending -> succès -> tokens stockés chiffrés ->
+    // isConnected true ; logout -> false
+    {
+      const authStore = createStore(path.join(os.tmpdir(), `systral-smoke-auth-${Date.now()}.json`));
+      auth.bindStore(authStore);
+      let opened = null;
+      let nPoll = 0;
+      const mockLogin = async (url, opts) => {
+        if (url === oauth.DEVICE_AUTH_URL) {
+          const j = {
+            device_code: "dc-smoke",
+            user_code: "SMOKE-CODE",
+            verification_uri_complete: "https://auth.mistral.ai/verify?user_code=SMOKE-CODE",
+            expires_in: 120,
+            interval: 5,
+          };
+          return { ok: true, status: 200, json: j, text: async () => JSON.stringify(j) };
+        }
+        nPoll++;
+        const j = nPoll < 2 ? { error: "authorization_pending" } : { access_token: "at-smoke", refresh_token: "rt-smoke", expires_in: 3600 };
+        return { ok: nPoll >= 2, status: nPoll >= 2 ? 200 : 400, json: j, text: async () => JSON.stringify(j) };
+      };
+      const s = await auth.startLogin({ fetchImpl: mockLogin, openUrl: async (u) => { opened = u; } });
+      check(
+        "startLogin renvoie le code + ouvre verification_uri_complete",
+        s.pending === true && s.userCode === "SMOKE-CODE" && opened === "https://auth.mistral.ai/verify?user_code=SMOKE-CODE"
+      );
+      const loginOk = await auth.whenSettled();
+      check("device flow mocké (pending puis succès) -> true", loginOk === true && nPoll === 2);
+      check("isConnected après login -> true", (await auth.isConnected()) === true);
+      const rawOauth = (await authStore.get("oauth")).oauth;
+      check("tokens chiffrés au repos", rawOauth && rawOauth.access !== "at-smoke");
+      check("ensureAccessToken après login -> token", (await auth.ensureAccessToken()) === "at-smoke");
+      await auth.logout();
+      check("logout -> isConnected false + oauth vidé", (await auth.isConnected()) === false && (await authStore.get("oauth")).oauth === null);
+      auth.bindStore(ctx.store); // restore le store réel
+    }
     // resize auto : openPanel() -> showView "main" via IPC -> le renderer
     // renvoie la hauteur naturelle de la vue -> la fenêtre quitte sa hauteur
     // initiale (620). Attente en boucle (max 3 s) : rAF + IPC varient.
@@ -612,9 +651,10 @@ async function runProbe() {
     try {
       const oauth = require("./oauth.js");
       const { safeStorage } = require("electron");
-      const dec = (s) => {
+      const dec = async (s) => {
         try {
           const buf = Buffer.from(s, "base64");
+          // sync : le roundtrip async de safeStorage est cassé sur Electron 45/Windows
           return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString("utf8");
         } catch {
           return "";

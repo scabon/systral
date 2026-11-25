@@ -391,7 +391,11 @@ document.querySelectorAll('a[href^="http"]').forEach((a) => {
 // Rafraîchit en direct quand le badge/les données/les réglages bougent.
 api.onStoreChanged(() => load());
 api.onBadgeChanged(() => load());
-api.onAuthChanged(() => load()); // fin du device flow (succès/échec) -> état à jour
+api.onAuthChanged((p) => {
+  // fin du device flow : si connecté, remplace le message « validez le code »
+  if (p?.connected) authStatusEl.textContent = t("auth_login_done");
+  load();
+});
 api.onShowView((view) => showView(view));
 btnQuit.addEventListener("click", () => api.quit());
 

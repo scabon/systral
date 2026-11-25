@@ -23,12 +23,22 @@ function registerIpc(ctx) {
     const start = await ctx.auth.startLogin();
     if (!start.pending) return { ok: false, error: "no-flow" };
     // poll en arrière-plan : à la fin, refresh + notification des fenêtres
+    // (le broadcast part dans tous les cas, même si le refresh plante)
     start.promise
       .then(async (ok) => {
-        if (ok) await ctx.refreshBudgetAndBadge();
-        ctx.windows.broadcast("auth:changed", { connected: ok });
+        console.log(`[systral] auth:login terminé: ok=${ok}`);
+        try {
+          if (ok) await ctx.refreshBudgetAndBadge();
+        } catch (e) {
+          console.error("[systral] refresh après login:", e);
+        } finally {
+          ctx.windows.broadcast("auth:changed", { connected: ok });
+        }
       })
-      .catch(() => {});
+      .catch((e) => {
+        console.error("[systral] auth:login promise rejetée:", e);
+        ctx.windows.broadcast("auth:changed", { connected: false });
+      });
     return {
       ok: true,
       pending: true,
