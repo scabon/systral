@@ -300,41 +300,76 @@ const SOURCE = join(OUT_DIR, "..", "icon-source.png");
 const srcPng = existsSync(SOURCE) ? decodePng(readFileSync(SOURCE)) : null;
 if (srcPng) console.log(`source: ${SOURCE} (${srcPng.width}x${srcPng.height})`);
 
-for (const size of [16, 32, 48, 128, 256]) {
+for (const size of [16, 32, 48, 64, 128, 256]) {
   const out = join(OUT_DIR, `icon-${size}.png`);
   writeFileSync(out, srcPng ? rasterize(srcPng, size) : draw(size));
   console.log(`wrote ${out}`);
 }
 
-// icon.ico MULTI-TAILLES (16/32/48/256, PNG embarqué par entrée — ICO moderne,
-// valide depuis Vista). Indispensable pour la barre des tâches Windows : un .ico
-// à seule entrée 256 px fait afficher un carré blanc dans la taskbar (testé
-// 2026-11-26). Sert aussi à electron-builder (win.icon préfère un .ico).
+// Entrée ICO au format DIB (BITMAPINFOHEADER + XOR 32bpp bottom-up + AND).
+// Les entrées PNG-compressées d'un .ico ne sont PAS toujours décodées pour
+// les petites tailles par le shell Windows : ICON_SMALL de la fenêtre restait
+// NULL et la taskbar affichait un carré blanc (constaté 2026-11-26, probe
+// GetClassLong GCL_HICONSMALL=0). DIB pour 16/32/48/64, PNG pour le 256.
+function icoDibEntry(rgba, s) {
+  const xorRow = s * 4;
+  const andRow = Math.ceil(s / 32) * 4;
+  const xorSize = xorRow * s;
+  const andSize = andRow * s;
+  const img = Buffer.alloc(40 + xorSize + andSize);
+  img.writeUInt32LE(40, 0); // biSize
+  img.writeInt32LE(s, 4); // biWidth
+  img.writeInt32LE(s * 2, 8); // biHeight (XOR + AND)
+  img.writeUInt16LE(1, 12); // biPlanes
+  img.writeUInt16LE(32, 14); // biBitCount
+  img.writeUInt32LE(0, 16); // BI_RGB
+  img.writeUInt32LE(xorSize + andSize, 20); // biSizeImage
+  for (let y = 0; y < s; y++) {
+    const srcRow = (s - 1 - y) * s * 4; // bottom-up
+    const dst = 40 + y * xorRow;
+    for (let x = 0; x < s; x++) {
+      img[dst + x * 4] = rgba[srcRow + x * 4 + 2]; // B
+      img[dst + x * 4 + 1] = rgba[srcRow + x * 4 + 1]; // G
+      img[dst + x * 4 + 2] = rgba[srcRow + x * 4]; // R
+      img[dst + x * 4 + 3] = rgba[srcRow + x * 4 + 3]; // A
+    }
+  }
+  // masque AND à zéro (l'alpha 32bpp gère la transparence)
+  return img;
+}
+
+// icon.ico MULTI-TAILLES (16/32/48/64 en DIB + 256 en PNG). Indispensable pour
+// la barre des tâches Windows : un .ico à seule entrée 256 px fait afficher un
+// carré blanc dans la taskbar (testé 2026-11-26). Sert aussi à electron-builder
+// (win.icon préfère un .ico).
 {
-  const sizes = [16, 32, 48, 256];
-  const pngs = sizes.map((s) => readFileSync(join(OUT_DIR, `icon-${s}.png`)));
-  const headerSize = 6 + 16 * sizes.length;
-  const ico = Buffer.alloc(headerSize + pngs.reduce((n, p) => n + p.length, 0));
+  const entries = [16, 32, 48, 64].map((s) => ({
+    s,
+    data: icoDibEntry(decodePng(readFileSync(join(OUT_DIR, `icon-${s}.png`))).rgba, s),
+  }));
+  entries.push({ s: 256, data: readFileSync(join(OUT_DIR, "icon-256.png")) });
+  const headerSize = 6 + 16 * entries.length;
+  const ico = Buffer.alloc(headerSize + entries.reduce((n, e) => n + e.data.length, 0));
   ico.writeUInt16LE(0, 0); // reserved
   ico.writeUInt16LE(1, 2); // type = icon
-  ico.writeUInt16LE(sizes.length, 4); // count
+  ico.writeUInt16LE(entries.length, 4); // count
   let offset = headerSize;
-  sizes.forEach((s, i) => {
-    const e = 6 + i * 16;
-    ico[e] = s === 256 ? 0 : s; // width (256 -> 0)
-    ico[e + 1] = s === 256 ? 0 : s; // height
-    ico[e + 2] = 0; // colors
-    ico[e + 3] = 0; // reserved
-    ico.writeUInt16LE(1, e + 4); // planes
-    ico.writeUInt16LE(32, e + 6); // bitcount
-    ico.writeUInt32LE(pngs[i].length, e + 8); // bytesInRes
-    ico.writeUInt32LE(offset, e + 12); // imageOffset
-    pngs[i].copy(ico, offset);
-    offset += pngs[i].length;
+  entries.forEach((e, i) => {
+    const d = 6 + i * 16;
+    ico[d] = e.s === 256 ? 0 : e.s; // width (256 -> 0)
+    ico[d + 1] = e.s === 256 ? 0 : e.s; // height
+    ico[d + 2] = 0; // colors
+    ico[d + 3] = 0; // reserved
+    ico.writeUInt16LE(1, d + 4); // planes
+    ico.writeUInt16LE(32, d + 6); // bitcount
+    ico.writeUInt32LE(e.data.length, d + 8); // bytesInRes
+    ico.writeUInt32LE(offset, d + 12); // imageOffset
+    e.data.copy(ico, offset);
+    offset += e.data.length;
   });
   const out = join(OUT_DIR, "icon.ico");
   writeFileSync(out, ico);
-  console.log(`wrote ${out} (${sizes.join("/")} px)`);
+  console.log(`wrote ${out} (${entries.map((e) => e.s).join("/")} px, DIB<256 + PNG256)`);
 }
 
 // --- Icônes d'actions pour la jump list Windows (assets/icons/actions/) ---
