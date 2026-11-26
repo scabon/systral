@@ -19,6 +19,32 @@ const { app, Menu, Notification, nativeTheme, shell } = require("electron");
 // barre des tâches Windows, même en dev.
 app.setAppUserModelId("com.cabon14.systral");
 
+// Icône de l'AUMID lue par le shell pour le bouton taskbar (si l'icône de la
+// fenêtre n'est pas retenue) : DefaultIcon -> icon.ico multi-tailles déployé
+// hors asar (resources/icons/icon.ico) ; en dev, le .ico du repo. Le .ico
+// vaut mieux que <exe>,0 : la taskbar lit directement les petites entrées DIB.
+if (process.platform === "win32") {
+  const resIcon = path.join(process.resourcesPath, "icons", "icon.ico");
+  const devIcon = path.join(__dirname, "..", "..", "assets", "icons", "icon.ico");
+  const aumidIcon = fs.existsSync(resIcon) ? resIcon : devIcon;
+  try {
+    require("node:child_process").execFileSync(
+      "reg",
+      [
+        "add",
+        "HKCU\\Software\\Classes\\AppUserModelId\\com.cabon14.systral\\DefaultIcon",
+        "/ve",
+        "/d",
+        `${aumidIcon},0`,
+        "/f",
+      ],
+      { stdio: "ignore" }
+    );
+  } catch {
+    // reg indisponible : ignoré, l'icône fenêtre reste le canal principal
+  }
+}
+
 const I18N = require("../shared/i18n.js");
 const badgeCore = require("../shared/badge-core.js");
 const { createStore } = require("./store.js");

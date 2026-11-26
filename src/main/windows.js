@@ -13,9 +13,9 @@ const PRELOAD = path.join(__dirname, "..", "preload.js");
 // dérivé). En packagé, Windows ne lit pas dans l'asar : icon.ico est shipé
 // hors asar via extraResources (resources/icons/icon.ico) ; en dev on
 // retombe sur le fichier source du repo.
-const resIcon = path.join(process.resourcesPath, "icons", "icon.ico");
+const resIcon = process.resourcesPath ? path.join(process.resourcesPath, "icons", "icon.ico") : "";
 const devIcon = path.join(__dirname, "..", "..", "assets", "icons", "icon.ico");
-const ICON = fs.existsSync(resIcon) ? resIcon : devIcon;
+const ICON = resIcon && fs.existsSync(resIcon) ? resIcon : devIcon;
 
 function baseWebPrefs() {
   return {
