@@ -215,7 +215,10 @@ async function refreshBudgetAndBadge() {
 async function applySettingsSideEffects(settings) {
   nativeTheme.themeSource =
     settings.theme === "dark" ? "dark" : settings.theme === "light" ? "light" : "system";
-  if (typeof settings.autostart === "boolean") {
+  // isPackaged : une instance dev (electron .) ne doit jamais écrire dans la
+  // clé Run — sinon on se retrouve avec des entrées "electron.exe" du dossier
+  // node_modules au démarrage de Windows (vu le 2026-11-26).
+  if (app.isPackaged && typeof settings.autostart === "boolean") {
     try {
       app.setLoginItemSettings({ openAtLogin: settings.autostart });
     } catch (err) {
@@ -355,6 +358,52 @@ app.on("before-quit", () => {
   ctx.isQuitting = true;
 });
 
+// Répare l'icône des raccourcis .lnk créés par l'installeur NSIS :
+// electron-builder appelle WinShell::SetLnkAUMI juste après CreateShortcut et
+// ce plugin réécrit le .lnk en corrompant IconLocation (chaîne tronquée
+// "exe?,0" constatée le 2026-11-27, reproductible sur machine propre) -> le
+// shell affiche l'icône générique blanche, y compris épinglé dans la barre des
+// tâches. On remet IconLocation = <exe>,0 une fois par installation (marqueur
+// dans le store). Best effort : aucune erreur ne doit bloquer le démarrage.
+async function fixShortcutIcons() {
+  if (process.platform !== "win32" || !app.isPackaged) return;
+  try {
+    const { lnkIconFixedV1 } = await ctx.store.get("lnkIconFixedV1");
+    if (lnkIconFixedV1) return;
+    const esc = (s) => s.replace(/'/g, "''");
+    const exe = esc(process.execPath);
+    const pinnedDir = path.join(
+      app.getPath("appData"), "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"
+    );
+    // tous les .lnk Systral épinglés (y compris un éventuel « Systral (2).lnk »
+    // créé par Windows en cas de collision de nom) : l'icône doit être bonne
+    // partout, sinon c'est le doublon qui est épinglé et il garde la mauvaise.
+    const pinnedLnks = fs.existsSync(pinnedDir)
+      ? fs.readdirSync(pinnedDir).filter((f) => /^Systral.*\.lnk$/i.test(f)).map((f) => path.join(pinnedDir, f))
+      : [];
+    const candidates = [
+      path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", "Systral.lnk"),
+      ...pinnedLnks,
+      path.join(app.getPath("desktop"), "Systral.lnk"),
+    ].filter((p) => fs.existsSync(p));
+    if (candidates.length) {
+      const ps =
+        "$w=New-Object -ComObject WScript.Shell;" +
+        candidates.map((t) => `$l=$w.CreateShortcut('${esc(t)}');$l.IconLocation='${exe},0';$l.Save()`).join(";");
+      require("node:child_process").execFileSync(
+        "powershell",
+        ["-NoProfile", "-NonInteractive", "-Command", ps],
+        { stdio: "ignore", timeout: 20000 }
+      );
+      // notifie le shell que les icônes de raccourcis ont changé
+      require("node:child_process").execFileSync("ie4uinit.exe", ["-ClearIconCache"], { stdio: "ignore", timeout: 10000 });
+    }
+    await ctx.store.set({ lnkIconFixedV1: true });
+  } catch (err) {
+    console.error("[systral] fixShortcutIcons:", err.message);
+  }
+}
+
 app.whenReady().then(async () => {
   // 2e instance (pas le lock) : l'action --systral-action= a déjà été relayée
   // à la 1re instance via second-instance. Sur Electron, 'ready' fire quand
@@ -373,12 +422,13 @@ app.whenReady().then(async () => {
   ctx.quit = quit;
 
   registerIpc(ctx);
+  fixShortcutIcons();
 
   // réglages persistés -> effets (thème, autostart) + badge + relai fenêtres
   const settings = await getSettings();
   nativeTheme.themeSource =
     settings.theme === "dark" ? "dark" : settings.theme === "light" ? "light" : "system";
-  if (settings.autostart) {
+  if (app.isPackaged && settings.autostart) {
     try {
       app.setLoginItemSettings({ openAtLogin: true });
     } catch {

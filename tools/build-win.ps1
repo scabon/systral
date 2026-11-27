@@ -89,6 +89,11 @@ try {
             else { Start-Sleep -Seconds 1 }
         }
         if (-not $there) { throw 'installed exe not found after install' }
+        # Cache d'icônes du shell : si une extraction a eu lieu pendant que
+        # l'exe était encore locké (scan Defender juste après l'install), une
+        # icône blanche reste « coincée » pour le .lnk/ l'exe (vu 2026-11-26,
+        # carré blanc même après unpin) -> on force la réextraction.
+        ie4uinit.exe -ClearIconCache 2>$null
         # relaunch the installed app. Si le shell courant est élevé, l'exe
         # lancé hérite de l'élévation et Chromium refuse le sandbox -> crash
         # immédiat : on passe --no-sandbox dans ce cas (inoffensif sinon).
