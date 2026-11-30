@@ -249,6 +249,7 @@ async function load() {
     SystralI18n.applyI18n(document, t);
     buildHelp(); // contenus dynamiques : dépendent de la langue résolue
     buildAbout();
+    buildChangelog();
     SystralI18n.applyTheme(state.settings?.theme ?? "system");
     document.documentElement.lang = state.lang ?? "fr";
     render(state);
@@ -453,16 +454,17 @@ document.querySelectorAll(".btn-back").forEach((b) =>
   b.addEventListener("click", () => showView("main"))
 );
 
-// ---------- Changelog (données embarquées, FR uniquement) ----------
+// ---------- Changelog (données embarquées, FR/EN selon la langue résolue) ----------
 
 function buildChangelog() {
   const el = $("changelogContent");
+  const lang = currentLang === "en" ? "en" : "fr";
   const frag = document.createDocumentFragment();
   for (const entry of globalThis.SystralChangelog ?? []) {
     const h = document.createElement("h3");
-    h.textContent = entry.h;
+    h.textContent = entry.h?.[lang] ?? entry.h?.fr ?? entry.h;
     const p = document.createElement("p");
-    p.innerHTML = entry.p; // contenu statique embarqué avec l'app
+    p.innerHTML = entry.p?.[lang] ?? entry.p?.fr ?? entry.p; // contenu statique embarqué avec l'app
     frag.append(h, p);
   }
   el.replaceChildren(frag);

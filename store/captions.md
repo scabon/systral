@@ -24,8 +24,8 @@ de démo seedé : budget Vibe à 46 %, plan Pro, état « connecté »).
 - FR : Aide : aucune clé API à saisir — connexion par browser sign-in (votre navigateur ouvre la page de connexion console.mistral.ai), la clé API reste chiffrée sur votre machine.
 
 ## changelog-light-en.png
-- EN: In-app changelog (French).
-- FR : Le changelog dans l'app (en français).
+- EN: In-app changelog (shown in the app's language, here English).
+- FR : Le changelog dans l'app (affiché dans la langue de l'app, ici en anglais).
 
 ## about-light-en.png
 - EN: About: version, author, support contact and ways to support Systral (Liberapay, Tipeee).
