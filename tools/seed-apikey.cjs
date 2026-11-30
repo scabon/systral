@@ -1,12 +1,12 @@
-// One-off de test : pose de FAUX tokens OAuth dans le store d'un userData de
+// One-off de test : pose une FAUSSE clé API dans le store d'un userData de
 // démo, pour que l'app apparaisse « connectée » dans les captures d'écran du
-// store (tools/screenshot.py). Valeurs chiffrées avec safeStorage comme en
-// prod, mais expiry passée + refresh vide : ensureAccessToken renvoie null,
-// donc aucun appel réseau pendant les captures (les relevés seedés dans le
-// store sont affichés tels quels, sans erreur de refresh).
+// store (tools/screenshot.py). Valeur chiffrée avec safeStorage comme en
+// prod. En mode --screenshot, main.js ne lance aucun refresh réseau, donc
+// aucun appel ne part avec cette fausse clé (les relevés seedés dans le
+// store sont affichés tels quels).
 // JAMAIS utilisé en production — la vraie connexion passe par
-// auth.startLogin() (code flow + PKCE).
-// Lancer : electron tools/seed-oauth.cjs --user-data-dir=<dir> --no-sandbox
+// auth.startLogin() (browser sign-in).
+// Lancer : electron tools/seed-apikey.cjs --user-data-dir=<dir> --no-sandbox
 const fs = require("node:fs");
 const path = require("node:path");
 const { app, safeStorage } = require("electron");
@@ -24,12 +24,9 @@ app.whenReady().then(async () => {
     safeStorage.isEncryptionAvailable()
       ? safeStorage.encryptString(s).toString("base64")
       : Buffer.from(s, "utf8").toString("base64");
-  store.oauth = {
-    access: enc("demo-not-a-real-token"),
-    refresh: "", // pas de refresh -> ensureAccessToken -> null, pas d'appel réseau
-    expiry: 0, // expiré
-  };
+  store.apiKey = enc("demo-not-a-real-key");
+  delete store.oauth; // migration : ancienne clé code flow
   fs.writeFileSync(file, JSON.stringify(store, null, 2), { mode: 0o600 });
-  console.log("seed-oauth: faux tokens posés dans", file);
+  console.log("seed-apikey: fausse clé posée dans", file);
   app.exit(0);
 });

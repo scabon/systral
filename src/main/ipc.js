@@ -12,15 +12,21 @@ function registerIpc(ctx) {
 
 
 
-  // Connexion au compte Mistral : code flow OAuth2 + PKCE (comme la CLI Vibe) —
-  // le navigateur par défaut s'ouvre sur la page d’autorisation, l'app
-  // attend le callback loopback 127.0.0.1:8766 en arrière-plan. Les tokens sont stockés
-  // chiffrés (safeStorage), jamais copiés ailleurs.
+  // Connexion au compte Mistral : browser sign-in (flow officiel CLI Vibe) —
+  // le navigateur par défaut s'ouvre sur sign_in_url (console.mistral.ai), l'app
+  // polle poll_url en arrière-plan et échange contre une clé API. La clé est
+  // stockée chiffrée (safeStorage), jamais copiée ailleurs.
   ipcMain.handle("auth:status", async () => ({
     connected: await ctx.auth.isConnected(),
   }));
   ipcMain.handle("auth:login", async () => {
-    const start = await ctx.auth.startLogin();
+    let start;
+    try {
+      start = await ctx.auth.startLogin();
+    } catch (e) {
+      console.error("[systral] auth:login start échec:", e?.message ?? e);
+      return { ok: false, error: "start-failed", connected: await ctx.auth.isConnected().catch(() => false) };
+    }
     if (!start.pending) return { ok: false, error: "no-flow" };
     // poll en arrière-plan : à la fin, refresh + notification des fenêtres
     // (le broadcast part dans tous les cas, même si le refresh plante)
@@ -42,7 +48,7 @@ function registerIpc(ctx) {
     return {
       ok: true,
       pending: true,
-      authorizationUrl: start.authorizationUrl ?? null,
+      signInUrl: start.signInUrl ?? null,
       connected: await ctx.auth.isConnected(),
     };
   });

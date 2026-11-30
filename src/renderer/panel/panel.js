@@ -306,10 +306,10 @@ function flashAuthStatus(text, ms = 60000) {
 }
 
 
-// Connexion au compte Mistral : code flow OAuth2 + PKCE — le navigateur par
-// défaut s'ouvre sur la page d'autorisation Mistral, l'app attend le callback
-// loopback (127.0.0.1:8766) en arrière-plan. Lien affiché ici ; les tokens
-// sont stockés chiffrés côté main (safeStorage), rien à copier-coller.
+// Connexion au compte Mistral : browser sign-in (flow officiel CLI Vibe) — le
+// navigateur par défaut s'ouvre sur console.mistral.ai, l'app polle en
+// arrière-plan et reçoit une clé API. Lien affiché ici ; la clé est stockée
+// chiffrée côté main (safeStorage), rien à copier-coller.
 btnConnect.addEventListener("click", async () => {
   const connected = accConnEl.dataset.connected === "1";
   flashAuthStatus(connected ? t("auth_logged_out") : t("auth_login_hint"));
@@ -320,12 +320,12 @@ btnConnect.addEventListener("click", async () => {
       flashAuthStatus(t("auth_logged_out"));
     } else {
       const r = await api.authLogin();
-      if (r.pending && r.authorizationUrl) {
+      if (r.pending && r.signInUrl) {
         // affiche « validez dans le navigateur » + lien cliquable (le flow continue en fond)
         authStatusEl.innerHTML = "";
         const link = Object.assign(document.createElement("a"), {
-          href: r.authorizationUrl,
-          textContent: "auth.mistral.ai",
+          href: r.signInUrl,
+          textContent: "console.mistral.ai",
         });
         link.addEventListener("click", (e) => {
           e.preventDefault();
@@ -394,7 +394,7 @@ document.querySelectorAll('a[href^="http"]').forEach((a) => {
 api.onStoreChanged(() => load());
 api.onBadgeChanged(() => load());
 api.onAuthChanged((p) => {
-  // fin du code flow : si connecté, remplace le message « autorisez »
+  // fin du browser sign-in : si connecté, remplace le message « validez »
   if (p?.connected) flashAuthStatus(t("auth_login_done"));
   load();
 });

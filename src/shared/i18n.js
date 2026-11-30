@@ -52,16 +52,15 @@ const I18N_MESSAGES = {
     // erreurs de lecture du compte (budget.js, traduites via t injecté —
     // port de netstral 76cd6aa : plus de français en dur côté main)
     err_network: "Réseau : {msg}",
-    err_token_redirect: "Redirection vers la connexion Mistral (jeton invalide ?).",
-    err_token_http: "Jeton Mistral refusé (HTTP {status}).",
+    err_token_redirect: "Redirection vers la connexion Mistral (clé invalide ?).",
+    err_token_http: "Clé API Mistral refusée (HTTP {status}).",
     err_http: "HTTP {status}",
-    err_not_json: "Réponse non-JSON (jeton invalide ?)",
+    err_not_json: "Réponse non-JSON (clé invalide ?)",
     err_bad_format: "Format de réponse inattendu.",
     err_no_budget: "Aucun budget exploitable dans la réponse.",
     err_no_plan: "Réponse reçue mais aucun nom de plan reconnu.",
     err_no_response: "Aucune réponse exploitable.",
-    err_no_token: "Pas de jeton OAuth — reconnectez-vous.",
-    err_no_tenant: "Aucune organisation Mistral trouvée pour ce compte.",
+    err_no_token: "Pas de clé API Mistral — reconnectez-vous.",
     // refresh échoué mais valeurs en cache (réseau coupé, ex. train) :
     // {link} en fin de phrase, SANS point après (le split gère le lien)
     refresh_failed_cached:
@@ -80,10 +79,10 @@ const I18N_MESSAGES = {
     account_not_connected: "non connecté",
     account_connect: "Se connecter",
     account_disconnect: "Se déconnecter",
-    auth_login_hint: "Votre navigateur va s'ouvrir sur la page d'autorisation Mistral…",
-    auth_login_pending: "Autorisez Systral dans votre navigateur : {link}",
+    auth_login_hint: "Votre navigateur va s'ouvrir sur la page de connexion Mistral (console.mistral.ai)…",
+    auth_login_pending: "Validez la connexion dans votre navigateur : {link}",
     auth_login_done: "Connecté à Mistral — conso du compte disponible.",
-    auth_login_timeout: "Connexion annulée ou expirée (code non validé à temps).",
+    auth_login_timeout: "Connexion annulée ou expirée (validation non faite à temps).",
     auth_logged_out: "Déconnecté du compte Mistral.",
     set_theme_label: "Thème",
     set_theme_system: "Système",
@@ -101,12 +100,12 @@ const I18N_MESSAGES = {
     // aide (contenu de la vue Aide)
     help_lead:
       "Suivez votre consommation Mistral (fenêtre + badge % sur la barre des tâches) et ouvrez chat.mistral.ai en un clic.",
-    help_byok_h: "Aucune clé API requise",
+    help_byok_h: "Aucune clé API à saisir",
     help_byok_p:
-      "Systral n'a besoin d'aucune clé API : le chat se fait sur chat.mistral.ai. L'app lit la facturation avec un jeton OAuth du compte (bouton « Se connecter », OAuth2 + PKCE) ; aucune donnée ne transite par un serveur intermédiaire.",
+      "Systral n'a besoin d'aucune clé API saisie à la main : le chat se fait sur chat.mistral.ai. L'app lit la facturation avec une clé API créée automatiquement par le bouton « Se connecter » (browser sign-in) ; aucune donnée ne transite par un serveur intermédiaire.",
     help_usage_h: "Consommation du compte",
     help_usage_p:
-      "Via le bouton « Se connecter », votre navigateur s'ouvre sur la page d'autorisation Mistral (OAuth2 + PKCE, comme la CLI Vibe) : aucun mot de passe ni code à copier, le jeton est stocké chiffré sur la machine (safeStorage). L'app lit alors la consommation réelle du compte via l'API Mistral et l'affiche sur la barre des tâches (badge natif) et dans la fenêtre. Sans connexion, aucune donnée de compte n'est disponible.",
+      "Via le bouton « Se connecter », votre navigateur s'ouvre sur la page de connexion Mistral (console.mistral.ai, browser sign-in comme la CLI Vibe) : aucun mot de passe ni code à copier, la clé API reçue est stockée chiffrée sur la machine (safeStorage). L'app lit alors la consommation réelle du compte via l'API Mistral et l'affiche sur la barre des tâches (badge natif) et dans la fenêtre. Sans connexion, aucune donnée de compte n'est disponible.",
     help_links_h: "Liens",
     help_links_sub: "Abonnement (admin.mistral.ai)",
     help_links_src: "Code source (GitHub scabon/systral)",
@@ -168,16 +167,15 @@ const I18N_MESSAGES = {
     // account read errors (budget.js, translated via injected t —
     // port of netstral 76cd6aa: no hardcoded French on the main side)
     err_network: "Network: {msg}",
-    err_token_redirect: "Redirected to Mistral login (invalid token?).",
-    err_token_http: "Mistral token rejected (HTTP {status}).",
+    err_token_redirect: "Redirected to Mistral login (invalid API key?).",
+    err_token_http: "Mistral API key rejected (HTTP {status}).",
     err_http: "HTTP {status}",
-    err_not_json: "Non-JSON response (invalid token?)",
+    err_not_json: "Non-JSON response (invalid API key?)",
     err_bad_format: "Unexpected response format.",
     err_no_budget: "No usable budget in the response.",
     err_no_plan: "Response received but no plan name recognized.",
     err_no_response: "No usable response.",
-    err_no_token: "No OAuth token — sign in again.",
-    err_no_tenant: "No Mistral organization found for this account.",
+    err_no_token: "No Mistral API key — sign in again.",
     // refresh failed but cached values shown (network down, e.g. on a train):
     // {link} at the end, NO trailing period (the split handles the link)
     refresh_failed_cached:
@@ -195,10 +193,10 @@ const I18N_MESSAGES = {
     account_not_connected: "not connected",
     account_connect: "Sign in",
     account_disconnect: "Sign out",
-    auth_login_hint: "Your browser will open the Mistral authorization page…",
-    auth_login_pending: "Approve Systral in your browser: {link}",
+    auth_login_hint: "Your browser will open the Mistral sign-in page (console.mistral.ai)…",
+    auth_login_pending: "Approve the sign-in in your browser: {link}",
     auth_login_done: "Signed in to Mistral — account usage available.",
-    auth_login_timeout: "Sign-in cancelled or expired (code not validated in time).",
+    auth_login_timeout: "Sign-in cancelled or expired (not validated in time).",
     auth_logged_out: "Signed out of the Mistral account.",
     set_theme_label: "Theme",
     set_theme_system: "System",
@@ -215,12 +213,12 @@ const I18N_MESSAGES = {
     notif_reset_body: "New billing cycle: usage is back to 0.",
     help_lead:
       "Track your Mistral usage (window + % badge on the taskbar) and open chat.mistral.ai in one click.",
-    help_byok_h: "No API key needed",
+    help_byok_h: "No API key to type in",
     help_byok_p:
-      "Systral needs no API key: chat happens on chat.mistral.ai. The app reads billing with an OAuth token from the account (\"Sign in\" button, OAuth2 + PKCE); no data goes through any intermediary server.",
+      "Systral needs no API key entered by hand: chat happens on chat.mistral.ai. The app reads billing with an API key created automatically by the \"Sign in\" button (browser sign-in); no data goes through any intermediary server.",
     help_usage_h: "Account usage",
     help_usage_p:
-      "With the \"Sign in\" button, your browser opens the Mistral authorization page (OAuth2 + PKCE, like the Vibe CLI): no password or code to paste, the token is stored encrypted on the machine (safeStorage). The app then reads the account's real usage through the Mistral API and shows it on the taskbar (native badge) and in the window. Without sign-in, no account data is available.",
+      "With the \"Sign in\" button, your browser opens the Mistral sign-in page (console.mistral.ai, browser sign-in like the Vibe CLI): no password or code to paste, the API key received is stored encrypted on the machine (safeStorage). The app then reads the account's real usage through the Mistral API and shows it on the taskbar (native badge) and in the window. Without sign-in, no account data is available.",
     help_links_h: "Links",
     help_links_sub: "Subscription (admin.mistral.ai)",
     help_links_src: "Source code (GitHub scabon/systral)",

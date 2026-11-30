@@ -5,14 +5,14 @@ Systral affiche le pourcentage consommé de votre compte Mistral dans le badge n
 Fonctionnalités :
 - Badge % natif sur la barre des tâches Windows (lisible jusqu'à 99), avec option pour le désactiver
 - Fenêtre compacte : conso, compte, projection fin de période, réglages, aide
-- Connexion au compte Mistral par OAuth2 (code flow + PKCE, comme la CLI Vibe) — votre navigateur ouvre la page d’autorisation Mistral, aucun mot de passe ni code à copier-coller
-- Aucune clé API, aucun serveur intermédiaire : le jeton OAuth est stocké chiffré sur votre machine (safeStorage), vos données ne quittent jamais votre machine
+- Connexion au compte Mistral par browser sign-in (comme la CLI Vibe) — votre navigateur ouvre la page de connexion console.mistral.ai, aucun mot de passe ni code à copier-coller
+- Aucune clé API à saisir, aucun serveur intermédiaire : la clé API créée par la connexion est stockée chiffrée sur votre machine (safeStorage), vos données ne quittent jamais votre machine
 - Rafraîchissement automatique toutes les 30 minutes + manuel
 - Notifications natives au seuil d'alerte et à la réinitialisation du quota
 - Thèmes clair et sombre, en français et en anglais
 - Windows, macOS et Linux (Electron)
 
-Respect de la vie privée : pas d'analytique, pas de pistage, pas de compte à créer côté développeur. L'app ne lit que la facturation de votre propre compte Mistral (plan Vibe, allocation API) via un jeton OAuth stocké chiffré localement. Rien n'est envoyé à quiconque.
+Respect de la vie privée : pas d'analytique, pas de pistage, pas de compte à créer côté développeur. L'app ne lit que la facturation de votre propre compte Mistral (plan Vibe, allocation API) via une clé API stockée chiffrée localement. Rien n'est envoyé à quiconque.
 
 Achat unique de 1 € — pas d'abonnement, pas d'achat in-app. Le code est ouvert (licence MIT) et l'app peut aussi être soutenue par dons volontaires (Liberapay, Tipeee).
 

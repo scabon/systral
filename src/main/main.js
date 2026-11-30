@@ -2,9 +2,9 @@
 // App fenêtre multiplateforme : fenêtre panneau (conso/réglages) ouverte au
 // démarrage + badge natif de la barre des tâches (Windows : nombre via
 // app.setBadgeCount ; macOS : texte sur le dock). Plus de systray.
-// BYOK : la clé API ne sort jamais de la machine ; les jetons OAuth du compte
-// Mistral sont stockés chiffrés (safeStorage) dans le store JSON (userData,
-// droits 600).
+// BYOK : la clé API ne sort jamais de la machine ; elle est stockée chiffrée
+// (safeStorage) dans le store JSON (userData, droits 600) — obtenue par browser
+// sign-in (console.mistral.ai), jamais saisie à la main ni loggée.
 //
 //   npm start          lance l'app (fenêtre ouverte)
 //   npm run smoke      electron . --smoke : auto-vérification sans GUI
@@ -55,7 +55,7 @@ const { registerIpc } = require("./ipc.js");
 
 const SMOKE = process.argv.includes("--smoke");
 const PROBE = process.argv.includes("--probe");
-const CODEFLOW_DEBUG = process.argv.includes("--codeflow-debug");
+const SIGNIN_DEBUG = process.argv.includes("--signin-debug");
 
 // ---------- contexte partagé ----------
 
@@ -189,16 +189,16 @@ async function updateBadge() {
 // ---------- conso réelle du compte ----------
 
 async function refreshBudgetAndBadge() {
-  // ID token OIDC (code flow + PKCE, stocké chiffré via safeStorage) envoyé en
-  // Bearer à api.mistral.ai — jamais de cookie de session. Non connecté =
-  // on saute les appels compte sans erreur affichée (le panneau propose le
-  // bouton « Se connecter »).
-  const token = await auth.ensureApiToken().catch(() => null);
-  if (token) {
+  // Clé API obtenue par browser sign-in (stockée chiffrée via safeStorage),
+  // envoyée en Bearer à api.mistral.ai — jamais de cookie de session. Non
+  // connecté = on saute les appels compte sans erreur affichée (le panneau
+  // propose le bouton « Se connecter »).
+  const apiKey = await auth.getApiKey().catch(() => null);
+  if (apiKey) {
     const settings = await getSettings();
     await budget.refreshAccount({
       store: ctx.store,
-      token,
+      apiKey,
       t: tFor(settings), // erreurs du bandeau traduites (port netstral 76cd6aa)
     });
   } else {
@@ -486,17 +486,22 @@ app.whenReady().then(async () => {
   });
 
   await updateBadge();
-  refreshBudgetAndBadge().catch((e) => console.error("[systral] refresh initial:", e));
-  setInterval(() => {
-    refreshBudgetAndBadge().catch((e) => console.error("[systral] refresh périodique:", e));
-  }, 30 * 60 * 1000);
+  // En mode --screenshot (captures store avec store seedé + fausse clé API),
+  // on ne lance AUCUN refresh réseau : les relevés seedés sont affichés tels
+  // quels et aucun bandeau d'erreur 401 n'apparaît sur les captures.
+  if (!shotArg) {
+    refreshBudgetAndBadge().catch((e) => console.error("[systral] refresh initial:", e));
+    setInterval(() => {
+      refreshBudgetAndBadge().catch((e) => console.error("[systral] refresh périodique:", e));
+    }, 30 * 60 * 1000);
+  }
 
   if (PROBE) {
     await runProbe();
     return;
   }
-  if (CODEFLOW_DEBUG) {
-    await runCodeflowDebug();
+  if (SIGNIN_DEBUG) {
+    await runSigninDebug();
     return;
   }
   if (SMOKE) {
@@ -505,47 +510,31 @@ app.whenReady().then(async () => {
   }
 });
 
-// ---------- codeflow-debug (electron . --codeflow-debug) ----------
-// Lance un VRAI code flow + PKCE (ouvre le navigateur : autoriser Systral),
-// puis sonde /v1/billing/* avec le token obtenu. À lancer app quittée.
+// ---------- signin-debug (electron . --signin-debug) ----------
+// Lance un VRAI browser sign-in (ouvre le navigateur : valider la connexion
+// sur console.mistral.ai), puis sonde /v1/billing/* avec la clé API obtenue.
+// À lancer app quittée.
 
-async function runCodeflowDebug() {
-  console.log("[systral] codeflow-debug: lance un vrai code flow (autorise dans le navigateur ouvert)…");
+async function runSigninDebug() {
+  console.log("[systral] signin-debug: lance un vrai browser sign-in (valide dans le navigateur ouvert)…");
   const s = await auth.startLogin();
-  console.log("authorizationUrl:", (s.authorizationUrl ?? "").slice(0, 110) + "…");
+  console.log("signInUrl:", (s.signInUrl ?? "").slice(0, 110) + "…");
   const ok = await s.promise;
   console.log("login ok =", ok);
   if (ok) {
-    const access = await auth.ensureAccessToken();
-    const idTok = await auth.ensureApiToken();
-    console.log("access:", access ? `<str:${access.length}>` : "null", "| idToken:", idTok ? `<str:${idTok.length}>` : "null");
-    for (const [label, token] of [
-      ["access-token", access],
-      ["id-token", idTok],
-    ]) {
-      if (!token) continue;
-      const r3 = await budget.fetchJsonWithBearer({ url: "https://api.mistral.ai/v1/models", token });
-      console.log(`models [${label}]: ok=`, r3.ok, "status=", r3.status ?? "-");
-      // chaîne CLI Vibe : /v1/users/me/workspaces avec l'ID token, puis
-      // /v1/billing/* avec ID token + x-external-organization-id
-      const w = await budget.fetchJsonWithBearer({ url: "https://api.mistral.ai/v1/users/me/workspaces", token });
-      console.log(`workspaces [${label}]: ok=`, w.ok, "status=", w.status ?? "-", JSON.stringify(w.json ?? w.error ?? null).slice(0, 300));
-      if (w.ok && w.json) {
-        const flat = JSON.stringify(w.json);
-        const orgMatch = flat.match(/"organization_id"\s*:\s*"([^"]+)"/) ?? flat.match(/"id"\s*:\s*"([^"]+)"/);
-        const wsMatch = flat.match(/"workspace_id"\s*:\s*"([^"]+)"/);
-        const orgId = orgMatch?.[1] ?? null;
-        const wsId = wsMatch?.[1] ?? null;
-        console.log("orgId=", orgId ? `<str:${orgId.length}>` : null, "wsId=", wsId ? `<str:${wsId.length}>` : null);
-        if (orgId) {
-          const headers = { "x-external-organization-id": orgId };
-          if (wsId) headers["x-external-workspace-id"] = wsId;
-          const resp = await fetch(budget.API_BUDGET_URL, {
-            headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...headers },
-          });
-          const body = (await resp.text()).slice(0, 400);
-          console.log(`budget [${label}+tenant-headers]: status=${resp.status} body=${body}`);
-        }
+    const apiKey = await auth.getApiKey();
+    console.log("apiKey:", apiKey ? `<str:${apiKey.length}>` : "null");
+    if (apiKey) {
+      for (const [name, url] of Object.entries({
+        models: "https://api.mistral.ai/v1/models",
+        budget: budget.API_BUDGET_URL,
+        subscription: budget.API_SUBSCRIPTION_URL,
+      })) {
+        const r = await budget.fetchJsonWithBearer({ url, apiKey });
+        console.log(
+          `--- ${name}: ok=${r.ok} status=${r.status ?? "-"}`,
+          JSON.stringify(r.json ?? r.error ?? null).slice(0, 400)
+        );
       }
     }
   }
@@ -604,75 +593,80 @@ async function runSmoke() {
         }),
       };
     };
-    const r = await budget.fetchAccountBudget({ fetchImpl: mockFetch, token: "tok123" });
+    const r = await budget.fetchAccountBudget({ fetchImpl: mockFetch, apiKey: "sk-key123" });
     check(
       "budget vibe_budget + Bearer header",
       r.ok &&
         r.accountBudget.vibe.usage_percentage === 42 &&
         calls[0].url === budget.API_BUDGET_URL &&
-        calls[0].opts.headers.Authorization === "Bearer tok123"
+        calls[0].opts.headers.Authorization === "Bearer sk-key123"
     );
 
-    // oauth : stockage chiffré (identity ici) + ensureAccessToken (refresh mocké)
-    const oauth = require("./oauth.js");
-    const tmpStore = createStore(path.join(os.tmpdir(), `systral-smoke-oauth-${Date.now()}.json`));
-    const enc = (s) => Buffer.from(s, "utf8").toString("base64");
-    const dec = (s) => Buffer.from(s, "base64").toString("utf8");
-    let refreshCalls = 0;
-    const mockFetch2 = async (url, opts) => {
-      refreshCalls++;
-      const body = JSON.stringify({ access_token: "new-access", refresh_token: "new-refresh", expires_in: 3600 });
-      return { ok: true, status: 200, json: async () => JSON.parse(body), text: async () => body };
-    };
-    await tmpStore.set({ oauth: { access: enc("old-access"), refresh: enc("old-refresh"), expiry: Date.now() - 1000 } });
-    const tok = await oauth.ensureAccessToken({ store: tmpStore, encrypt: enc, decrypt: dec, fetchImpl: mockFetch2 });
-    const saved = await tmpStore.get("oauth");
-    check(
-      "ensureAccessToken renouvelle via refresh et persiste chiffré",
-      tok === "new-access" && refreshCalls === 1 && dec(saved.oauth.access) === "new-access"
-    );
-    const tok2 = await oauth.ensureAccessToken({ store: tmpStore, encrypt: enc, decrypt: dec, fetchImpl: mockFetch2 });
-    check("ensureAccessToken réutilise le token valide (pas d'appel)", tok2 === "new-access" && refreshCalls === 1);
-    await tmpStore.set({ oauth: null });
-    const tok3 = await oauth.ensureAccessToken({ store: tmpStore, encrypt: enc, decrypt: dec, fetchImpl: mockFetch2 });
-    check("ensureAccessToken sans tokens -> null", tok3 === null && refreshCalls === 1);
-
-    // code flow + PKCE de bout en bout via auth.startLogin (fetch + ouverture
-    // navigateur + callback loopback mockés) : échange du code -> tokens
-    // stockés chiffrés -> isConnected true ; logout -> false
+    // browser sign-in de bout en bout via auth.startLogin (fetch + ouverture
+    // navigateur mockés, sleep instantané) : start -> poll completed ->
+    // échange -> clé API stockée chiffrée -> isConnected true ; logout -> false
     {
       const authStore = createStore(path.join(os.tmpdir(), `systral-smoke-auth-${Date.now()}.json`));
       auth.bindStore(authStore);
       let opened = null;
-      let grant = null;
+      let startBody = null;
+      let exchangeBody = null;
+      const jsonResp = (j) => ({
+        ok: true,
+        status: 200,
+        redirected: false,
+        url: "https://console.mistral.ai/api",
+        headers: { get: () => null },
+        json: async () => j,
+        text: async () => JSON.stringify(j),
+      });
       const mockLogin = async (url, opts) => {
-        grant = new URLSearchParams(opts?.body ?? "").get("grant_type");
-        const j = { access_token: "at-smoke", refresh_token: "rt-smoke", expires_in: 3600, token_type: "Bearer" };
-        return { ok: true, status: 200, json: j, text: async () => JSON.stringify(j) };
+        const u = String(url);
+        if (u.endsWith("/vibe/sign-in") && opts?.method === "POST") {
+          startBody = JSON.parse(opts.body);
+          return jsonResp({
+            process_id: "proc-smoke",
+            sign_in_url: "https://console.mistral.ai/sign-in?process=proc-smoke",
+            poll_url: "https://console.mistral.ai/api/vibe/sign-in/poll/proc-smoke",
+            expires_at: "2026-12-01T00:00:00Z",
+          });
+        }
+        if (u.includes("/poll/")) return jsonResp({ status: "completed", exchange_token: "et-smoke" });
+        if (u.endsWith("/exchange")) {
+          exchangeBody = JSON.parse(opts.body);
+          return jsonResp({ api_key: "sk-smoke" });
+        }
+        throw new Error("unexpected url " + u);
       };
       const s = await auth.startLogin({
         fetchImpl: mockLogin,
         openUrl: async (u) => { opened = u; },
-        waitCallback: async () => ({ code: "code-smoke", state: "st" }),
+        sleep: async () => {},
       });
-      const u = new URL(opened ?? "");
       check(
-        "startLogin ouvre l'URL d'autorisation (PKCE + audience)",
+        "startLogin démarre le process (PKCE S256) et renvoie signInUrl",
         s.pending === true &&
-          u.origin + u.pathname === oauth.AUTHORIZATION_URL &&
-          u.searchParams.get("code_challenge_method") === "S256" &&
-          !!u.searchParams.get("code_challenge") &&
-          u.searchParams.get("audience") === oauth.AUDIENCE &&
-          u.searchParams.get("redirect_uri") === oauth.REDIRECT_URI
+          s.signInUrl === "https://console.mistral.ai/sign-in?process=proc-smoke" &&
+          typeof startBody?.code_challenge === "string" &&
+          startBody?.code_challenge_method === "S256"
       );
+      check("le navigateur par défaut s'ouvre sur signInUrl", opened === s.signInUrl);
       const loginOk = await auth.whenSettled();
-      check("code flow mocké -> échange authorization_code + true", loginOk === true && grant === "authorization_code");
+      check(
+        "poll completed -> échange (exchange_token + code_verifier) -> true",
+        loginOk === true &&
+          exchangeBody?.exchange_token === "et-smoke" &&
+          typeof exchangeBody?.code_verifier === "string"
+      );
       check("isConnected après login -> true", (await auth.isConnected()) === true);
-      const rawOauth = (await authStore.get("oauth")).oauth;
-      check("tokens chiffrés au repos", rawOauth && rawOauth.access !== "at-smoke");
-      check("ensureAccessToken après login -> token", (await auth.ensureAccessToken()) === "at-smoke");
+      const rawKey = (await authStore.get("apiKey")).apiKey;
+      check("clé API chiffrée au repos", typeof rawKey === "string" && !rawKey.includes("sk-smoke"));
+      check("getApiKey après login -> clé déchiffrée", (await auth.getApiKey()) === "sk-smoke");
       await auth.logout();
-      check("logout -> isConnected false + oauth vidé", (await auth.isConnected()) === false && (await authStore.get("oauth")).oauth === null);
+      check(
+        "logout -> isConnected false + apiKey vidé",
+        (await auth.isConnected()) === false && (await authStore.get("apiKey")).apiKey === null
+      );
       auth.bindStore(ctx.store); // restore le store réel
     }
     // resize auto : openPanel() -> showView "main" via IPC -> le renderer
@@ -761,45 +755,14 @@ async function runSmoke() {
 }
 
 // ---------- probe (electron . --probe) ----------
-// Diagnostic : lit le token OAuth stocké (jamais sa valeur) et appelle les
+// Diagnostic : lit la clé API stockée (jamais sa valeur) et appelle les
 // endpoints de facturation api.mistral.ai en Bearer — réponses sanitizées
-// (les chaînes sont remplacées par <str:N>). Sans token, tente quand même
+// (les chaînes sont remplacées par <str:N>). Sans clé, tente quand même
 // (401 attendu) pour cartographier les routes.
 
 async function runProbe() {
-  const tokens = await (async () => {
-    try {
-      const oauth = require("./oauth.js");
-      const { safeStorage } = require("electron");
-      const dec = async (s) => {
-        try {
-          const buf = Buffer.from(s, "base64");
-          // sync : le roundtrip async de safeStorage est cassé sur Electron 45/Windows
-          return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString("utf8");
-        } catch {
-          return "";
-        }
-      };
-      return await oauth.loadTokens({ store: ctx.store, decrypt: dec });
-    } catch {
-      return null;
-    }
-  })();
-  console.log(
-    "tokens:",
-    tokens ? `access=<str:${tokens.accessToken.length}> refresh=<str:${tokens.refreshToken.length}> expiry=${new Date(tokens.expiry).toISOString()}` : "aucun"
-  );
-  const token = await auth.ensureApiToken().catch(() => null); // ID token (accepté par l'API)
-  console.log("ensureApiToken (ID token):", token ? `<str:${token.length}>` : "null");
-  // claims du JWT (payload uniquement, jamais la signature ni le token complet)
-  if (token && token.split(".").length === 3) {
-    try {
-      const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
-      console.log("token claims:", JSON.stringify(payload));
-    } catch {
-      console.log("token: payload non-JSON (opaque)");
-    }
-  }
+  const apiKey = await auth.getApiKey().catch(() => null);
+  console.log("apiKey:", apiKey ? `<str:${apiKey.length}>` : "aucune");
 
   const sanitize = (v, d = 0) => {
     if (v == null || typeof v === "number" || typeof v === "boolean") return v;
@@ -813,19 +776,6 @@ async function runProbe() {
     return typeof v;
   };
 
-  // tenant (chaîne CLI Vibe) puis endpoints billing avec les headers tenant
-  let headers = {};
-  if (token) {
-    const tr = await budget.resolveTenant({ fetchImpl: fetch, token });
-    if (tr.ok) {
-      headers = budget.tenantHeaders(tr.tenant);
-      console.log(
-        "tenant: org=<str> ws=" + (tr.tenant.workspaceId ? "<str>" : "null")
-      );
-    } else {
-      console.log("tenant: échec", tr.error ?? "-");
-    }
-  }
   const urls = {
     models: "https://api.mistral.ai/v1/models",
     budget: budget.API_BUDGET_URL,
@@ -833,7 +783,7 @@ async function runProbe() {
   };
   for (const [name, url] of Object.entries(urls)) {
     try {
-      const r = await budget.fetchJsonWithBearer({ url, token, headers });
+      const r = await budget.fetchJsonWithBearer({ url, apiKey: apiKey ?? "" });
       console.log(
         `--- ${name} ok=${r.ok} err=${r.error ?? "-"} status=${r.status ?? "-"} body=`,
         JSON.stringify(sanitize(r.json ?? null)).slice(0, 600)
@@ -841,7 +791,7 @@ async function runProbe() {
       // plan_name n'est pas un secret : loggé brut pour calibrer classifyPlan
       if (name === "subscription" && r.json?.plan_name) {
         console.log("--- subscription plan_name =", JSON.stringify(r.json.plan_name));
-        const plan = await budget.fetchSubscriptionPlan({ fetchImpl: fetch, token, headers });
+        const plan = await budget.fetchSubscriptionPlan({ fetchImpl: fetch, apiKey });
         console.log("--- fetchSubscriptionPlan ->", JSON.stringify(plan.subscriptionPlan?.plan ?? plan.error));
       }
     } catch (e) {
@@ -853,7 +803,7 @@ async function runProbe() {
 
 // single instance : une seule instance de l'app à la fois (pas en mode --smoke/--probe :
 // les self-checks doivent pouvoir tourner même si l'app est déjà lancée)
-const hasInstanceLock = SMOKE || PROBE || CODEFLOW_DEBUG || app.requestSingleInstanceLock();
+const hasInstanceLock = SMOKE || PROBE || SIGNIN_DEBUG || app.requestSingleInstanceLock();
 if (!hasInstanceLock) {
   // 'ready' fire quand même ensuite : whenReady vérifie hasInstanceLock avant
   // de faire quoi que ce soit (sinon l'action de la jump list tournerait 2x).

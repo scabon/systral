@@ -20,8 +20,8 @@ de démo seedé : budget Vibe à 46 %, plan Pro, état « connecté »).
 - FR : Paramètres : thème (système / clair / sombre), langue, lancement au démarrage, badge natif sur la barre des tâches, notifications (seuil et réinitialisation du quota).
 
 ## help-light-en.png
-- EN: Help: no API key needed — sign in via OAuth2 code flow + PKCE (your browser opens the Mistral authorization page), the token stays encrypted on your machine.
-- FR : Aide : aucune clé API requise — connexion par code flow OAuth2 + PKCE (votre navigateur ouvre la page d’autorisation Mistral), le jeton reste chiffré sur votre machine.
+- EN: Help: no API key to type in — sign in via browser sign-in (your browser opens the console.mistral.ai sign-in page), the API key stays encrypted on your machine.
+- FR : Aide : aucune clé API à saisir — connexion par browser sign-in (votre navigateur ouvre la page de connexion console.mistral.ai), la clé API reste chiffrée sur votre machine.
 
 ## changelog-light-en.png
 - EN: In-app changelog (French).

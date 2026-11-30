@@ -1,30 +1,29 @@
-// Systral - connexion au compte Mistral SANS copier-coller de cookie ni
-// fenêtre intégrée : **authorization code flow + PKCE S256 avec redirect
-// loopback** (http://127.0.0.1:8766/callback), exactement comme la CLI Vibe.
-// C'est ce flow qui délivre un access token audience api.mistral.ai, accepté
-// par l'API (le device flow émet un token « Sign in » refusé 401 — testé
-// 2026-11-26).
+// Systral - connexion au compte Mistral par **browser sign-in** (flow officiel
+// de la CLI Vibe, cf. signin.js — identique à monstral MistralBrowserSignIn) :
+// le navigateur PAR DÉFAUT s'ouvre sur sign_in_url (console.mistral.ai, SSO
+// instantané si une session Mistral y est déjà active), l'app polle poll_url
+// en arrière-plan et échange le token contre une **clé API** (sk-…).
 //
-// Le navigateur PAR DÉFAUT s'ouvre sur l'URL d'autorisation (SSO instantané
-// si une session Mistral y est déjà active) ; l'app écoute le callback sur
-// 127.0.0.1:8766 et échange le code contre les tokens. Les tokens sont stockés
-// CHIFFRÉS via safeStorage dans le store JSON — jamais loggés, jamais copiés.
-// La conso se lit ensuite en Bearer sur api.mistral.ai/v1/billing/budget
-// (voir budget.js) : plus besoin du cookie ory_session admin.mistral.ai.
+// La clé est stockée CHIFFRÉE via safeStorage dans le store JSON (clé
+// « apiKey ») — jamais loggée, jamais copiée. La conso se lit ensuite en
+// Bearer sur api.mistral.ai/v1/billing/budget (voir budget.js) : plus besoin
+// de cookie de session, ni du header tenant (testé 2026-11-25 : la clé
+// suffit, HTTP 200 avec vibe_budget).
 //
-// La partition persist:mistral de l'ancien mécanisme (fenêtre intégrée)
-// n'est plus utilisée ; logout() la nettoie au passage (migration).
+// La partition persist:mistral de l'ancien mécanisme (fenêtre intégrée) et
+// l'ancienne clé « oauth » (code flow + loopback, retiré en v1.3.0) sont
+// nettoyées au passage (migration).
 
 const { shell, safeStorage, session } = require("electron");
 
-const oauth = require("./oauth.js");
+const signin = require("./signin.js");
 
-// Chiffrement des tokens : safeStorage (DPAPI Windows / Keychain macOS /
+// Chiffrement de la clé : safeStorage (DPAPI Windows / Keychain macOS /
 // kwallet Linux) quand dispo, base64 brut sinon (dégradé, ex. headless).
 // On garde les API SYNC (encryptString/decryptString) malgré la dépréciation :
 // testé le 2026-11-26 sur Electron 45/Windows, le roundtrip async
 // (encryptStringAsync -> decryptStringAsync) échoue, le sync fonctionne.
-// Fonctions async côté interface (oauth.js awaite encrypt/decrypt).
+// Fonctions async côté interface (signin/await encrypt/decrypt).
 const encrypt = async (s) =>
   safeStorage.isEncryptionAvailable()
     ? safeStorage.encryptString(s).toString("base64")
@@ -41,92 +40,74 @@ const decrypt = async (s) => {
   }
 };
 
-// Partition de l'ancien mécanisme (fenêtre intégrée) — nettoyée au logout.
+// Anciens mécanismes retirés en v1.3.0 : fenêtre intégrée (cookie) et code
+// flow OAuth2 + loopback (tokens « oauth »).
 const LEGACY_PARTITION = "persist:mistral";
-const LEGACY_URL = "https://admin.mistral.ai/";
 
-const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
+const LEGACY_URL = "https://admin.mistral.ai/";
 
 let storeRef = null;
 let pending = null; // promesse du login en cours (ou null)
 
 function bindStore(store) {
   storeRef = store;
+  // migration : vide l'ancienne clé « oauth » (code flow) si elle existe
+  store.get("oauth").then(({ oauth }) => {
+    if (oauth) return store.set({ oauth: null });
+  }).catch(() => {});
+}
+
+// Clé API déchiffrée (ou null si non connecté / illisible).
+async function getApiKey() {
+  const { apiKey } = await storeRef.get("apiKey");
+  if (typeof apiKey !== "string" || !apiKey) return null;
+  const key = await decrypt(apiKey);
+  return key || null;
 }
 
 async function isConnected() {
-  const tokens = await oauth.loadTokens({ store: storeRef, decrypt });
-  return !!(tokens && (tokens.accessToken || tokens.refreshToken));
+  return !!(await getApiKey().catch(() => null));
 }
 
-// Access token valide (renouvelé via le refresh token si besoin) ou null.
-async function ensureAccessToken() {
-  return oauth.ensureAccessToken({
-    store: storeRef,
-    encrypt,
-    decrypt,
-    fetchImpl: fetch,
-  });
-}
-
-// Token à présenter à api.mistral.ai en Bearer : l'**ID token** (aud=client_id)
-// — l'access token reçoit {"detail":"Invalid API Key"} (testé 2026-11-26).
-async function ensureApiToken() {
-  return oauth.ensureIdToken({
-    store: storeRef,
-    encrypt,
-    decrypt,
-    fetchImpl: fetch,
-  });
-}
-
-// Démarre un code flow + PKCE : ouvre le navigateur par défaut sur l'URL
-// d'autorisation et attend le callback loopback. Renvoie immédiatement l'URL
-// (affichée dans le panneau) ; `promise` résout true/false.
-// `fetchImpl`/`openUrl`/`waitCallback` injectables (tests).
-async function startLogin({ fetchImpl = fetch, openUrl, waitCallback } = {}) {
+// Démarre un browser sign-in : POST /vibe/sign-in (PKCE), ouvre le navigateur
+// par défaut sur signInUrl, puis polle + échange en arrière-plan.
+// Renvoie {pending, signInUrl, promise} ; promise résout true/false.
+// `fetchImpl`/`openUrl`/`sleep` injectables (tests).
+async function startLogin({ fetchImpl = fetch, openUrl, sleep } = {}) {
   if (pending) return { pending: true, alreadyRunning: true, promise: pending };
   const open = openUrl ?? ((url) => shell.openExternal(url).catch(() => {}));
-  const { verifier, challenge } = oauth.makePkce();
-  const state = oauth.randomToken(32);
-  const nonce = oauth.randomToken(32);
-  const authorizationUrl = oauth.buildAuthorizationUrl({
-    state,
-    nonce,
-    codeChallenge: challenge,
-  });
-  const wait = waitCallback ?? (() =>
-    oauth.waitForCallback({ port: oauth.CALLBACK_PORT, state, timeoutMs: LOGIN_TIMEOUT_MS })
-  );
+  const { verifier, challenge } = signin.makePkce();
+  // étape 1 synchrone-ish (await) : on veut signInUrl pour l'UI avant de
+  // rendre la main ; le reste (poll + échange) tourne en fond.
+  const started = await signin.start({ fetchImpl, codeChallenge: challenge });
   const promise = (async () => {
     try {
-      console.log("[systral] code flow: écoute 127.0.0.1:8766, ouverture du navigateur…");
-      const cbPromise = wait(); // le serveur écoute AVANT l'ouverture du navigateur
-      await open(authorizationUrl);
-      const { code } = await cbPromise;
-      const tokens = await oauth.exchangeCode({
+      console.log("[systral] browser sign-in: ouverture du navigateur…");
+      await open(started.signInUrl);
+      const r = await signin.completeSignIn({
         fetchImpl,
-        code,
+        start: started,
         codeVerifier: verifier,
+        sleep,
       });
-      await oauth.saveTokens({ store: storeRef, encrypt, tokens });
-      console.log("[systral] code flow: tokens reçus et stockés");
+      if (!r.ok) {
+        console.error(`[systral] browser sign-in: échec (${r.reason}${r.message ? ` — ${r.message}` : ""})`);
+        return false;
+      }
+      await storeRef.set({ apiKey: await encrypt(r.apiKey) });
+      console.log("[systral] browser sign-in: clé API reçue et stockée chiffrée");
       return true;
     } catch (err) {
-      if (err?.code === "EADDRINUSE") {
-        console.error("[systral] code flow: port 8766 déjà pris (CLI Vibe ?) — login impossible");
-      } else {
-        console.error(
-          `[systral] code flow: échec ${err?.oauthError ?? err?.message ?? err} (HTTP ${err?.status ?? "?"})`
-        );
-      }
+      console.error(
+        `[systral] browser sign-in: échec ${err?.signInError ?? err?.message ?? err} (HTTP ${err?.status ?? "?"})`
+      );
       return false;
     }
   })();
   pending = promise.finally(() => {
     pending = null;
   });
-  return { pending: true, authorizationUrl, promise: pending };
+  return { pending: true, signInUrl: started.signInUrl, promise: pending };
 }
 
 // Attend la fin du login en cours (si un flow tourne).
@@ -134,9 +115,9 @@ async function whenSettled() {
   return pending ?? Promise.resolve(false);
 }
 
-// Supprime les tokens + nettoie l'ancienne partition cookie (migration).
+// Supprime la clé API + nettoie les anciens mécanismes (migration).
 async function logout() {
-  await oauth.clearTokens({ store: storeRef });
+  await storeRef.set({ apiKey: null, oauth: null });
   try {
     const ses = session.fromPartition(LEGACY_PARTITION);
     const cookies = await ses.cookies.get({ url: LEGACY_URL });
@@ -151,8 +132,7 @@ async function logout() {
 module.exports = {
   bindStore,
   isConnected,
-  ensureAccessToken,
-  ensureApiToken,
+  getApiKey,
   startLogin,
   whenSettled,
   logout,

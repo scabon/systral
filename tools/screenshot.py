@@ -2,8 +2,8 @@
 
 Drives the packaged exe (dist/win-unpacked/Systral.exe — run `npm run dist:win`
 first) with a demo userData: a seeded systral-store.json (Vibe budget at 46 %,
-plan Pro, fresh records) + fake OAuth tokens (tools/seed-oauth.cjs, expired so
-no network call happens) so the window shows the "connected" state. Each shot
+plan Pro, fresh records) + a fake API key (tools/seed-apikey.cjs — in screenshot
+mode no network call happens) so the window shows the "connected" state. Each shot
 is one run of the exe with
 `--screenshot=<dir>` (webContents.capturePage in main.js — reliable whatever
 the screen z-order/DPI) optionally combined with `--systral-action=<view>`
@@ -31,7 +31,7 @@ from PIL import Image, ImageDraw, ImageFilter
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(REPO, "dist", "win-unpacked", "Systral.exe")
 ELECTRON = os.path.join(REPO, "node_modules", "electron", "dist", "electron.exe")
-SEED_OAUTH = os.path.join(REPO, "tools", "seed-oauth.cjs")
+SEED_APIKEY = os.path.join(REPO, "tools", "seed-apikey.cjs")
 OUT_DIR = os.path.join(REPO, "store", "screenshots")
 
 W, H = 1920, 1080  # Microsoft Store screenshot size
@@ -170,10 +170,10 @@ def main():
     userdata = tempfile.mkdtemp(prefix="systral-shots-")
     tmpout = tempfile.mkdtemp(prefix="systral-raw-")
     try:
-        # faux tokens OAuth (état « connecté », expirés -> aucun appel réseau)
+        # fausse clé API (état « connecté » ; mode --screenshot -> aucun appel réseau)
         # une fois pour tout le userData
         subprocess.run(
-            [ELECTRON, SEED_OAUTH, "--user-data-dir=" + userdata, "--no-sandbox"],
+            [ELECTRON, SEED_APIKEY, "--user-data-dir=" + userdata, "--no-sandbox"],
             cwd=REPO, capture_output=True, timeout=60,
         )
         for theme, lang, view, fname in SHOTS:

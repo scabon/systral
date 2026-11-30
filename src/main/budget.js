@@ -1,27 +1,20 @@
-// Systral - lecture de la conso réelle du compte Mistral via l'API publique.
-// Auth : ID token OIDC (code flow + PKCE, voir auth.js/oauth.js) en Bearer,
-// PLUS le header tenant `x-external-organization-id` lu via
-//   GET https://api.mistral.ai/v1/users/me/workspaces  (Bearer ID token)
-// — c'est la chaîne de la CLI Vibe (vibe/setup/auth/_oidc_tenant.py). Sans le
-// header tenant, /v1/billing/* répond 401 « Invalid API Key » (testé
-// 2026-11-26). L'access token (opaque, aud=client_id) est lui aussi refusé.
-// Plus de cookie de session nulle part. Les crédits PAYG ne sont pas exposés
-// par l'API publique (/v1/billing/credits → 404) : partie retirée.
+// Systral - lecture de la conso réelle du compte Mistral via l'API publique,
+// avec la **clé API** obtenue par browser sign-in (voir auth.js/signin.js) :
+// Bearer « sk-… », AUCUN header tenant (testé 2026-11-25 : la clé suffit,
+// /v1/billing/budget répond 200 avec vibe_budget). Plus de cookie de session
+// nulle part. Les crédits PAYG ne sont pas exposés par l'API publique
+// (/v1/billing/credits → 404) : partie retirée.
 //
-//   GET https://api.mistral.ai/v1/billing/budget   (+ tenant) -> { vibe_budget, api_budget }
-//   GET https://api.mistral.ai/v1/billing/subscription (+ tenant) -> palier
+//   GET https://api.mistral.ai/v1/billing/budget    -> { vibe_budget, api_budget }
+//   GET https://api.mistral.ai/v1/billing/subscription -> palier (plan_name…)
 //
 // Pur : fetch injectable, store injecté (createStore), testable en Node.
 
 const { flattenNumeric, flattenStrings, classifyPlan } = require("../shared/plans.js");
 
 const API_BUDGET_URL = "https://api.mistral.ai/v1/billing/budget";
-const API_SUBSCRIPTION_URL = "https://api.mistral.ai/v1/billing/subscription";
-const TENANT_URL = "https://api.mistral.ai/v1/users/me/workspaces";
 
-// Le tenant est mis en cache 24 h dans le store (évite un appel à chaque
-// refresh de 30 min).
-const TENANT_TTL_MS = 24 * 3600 * 1000;
+const API_SUBSCRIPTION_URL = "https://api.mistral.ai/v1/billing/subscription";
 
 // Aperçu JSON tronqué, sans jamais contenir de secret (endpoints billing :
 // chiffres et dates uniquement).
@@ -46,21 +39,19 @@ function makeTn(t) {
     subs && Object.keys(subs).length ? `${key} ${JSON.stringify(subs)}` : key;
 }
 
-// fetch GET avec le Bearer en header Authorization (+ headers extra, ex.
-// tenant). `token` doit être une string (jamais une Promise — sinon le header
-// vaudrait "[object Promise]").
-async function fetchJsonWithBearer({ fetchImpl = fetch, url, token, headers = {}, t }) {
+// fetch GET avec la clé API en Bearer. `apiKey` doit être une string (jamais
+// une Promise — sinon le header vaudrait "[object Promise]").
+async function fetchJsonWithBearer({ fetchImpl = fetch, url, apiKey, t }) {
   const tn = makeTn(t);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 10000);
-  const authHeader = typeof token === "string" && token ? `Bearer ${token}` : null;
+  const authHeader = typeof apiKey === "string" && apiKey ? `Bearer ${apiKey}` : null;
   let response;
   try {
     response = await fetchImpl(url, {
       headers: {
         "User-Agent": BROWSER_UA,
         Accept: "application/json",
-        ...headers,
         ...(authHeader ? { Authorization: authHeader } : {}),
       },
       signal: ctrl.signal,
@@ -87,41 +78,13 @@ async function fetchJsonWithBearer({ fetchImpl = fetch, url, token, headers = {}
   }
 }
 
-// Résout le tenant (organisation/workspace) du compte : premier workspace de
-// /v1/users/me/workspaces. Renvoie { organizationId, workspaceId } ou null.
-async function resolveTenant({ fetchImpl, token, t }) {
-  const tn = makeTn(t);
-  const res = await fetchJsonWithBearer({ fetchImpl, url: TENANT_URL, token, t });
-  if (!res.ok) return res;
-  const list = res.json?.workspaces;
-  if (!Array.isArray(list) || list.length === 0) {
-    return { ok: false, error: tn("err_no_tenant") };
-  }
-  const ws = list.find((w) => w && typeof w === "object") ?? {};
-  const organizationId = typeof ws.organization_id === "string" ? ws.organization_id : null;
-  const workspaceId = typeof ws.id === "string" ? ws.id : null;
-  if (!organizationId) return { ok: false, error: tn("err_no_tenant") };
-  return {
-    ok: true,
-    tenant: { organizationId, workspaceId, fetchedAt: Date.now() },
-  };
-}
-
-// Headers tenant à poser sur les appels billing (chaîne CLI Vibe).
-function tenantHeaders(tenant) {
-  if (!tenant?.organizationId) return {};
-  const h = { "x-external-organization-id": tenant.organizationId };
-  if (tenant.workspaceId) h["x-external-workspace-id"] = tenant.workspaceId;
-  return h;
-}
-
 // Budget de l'abonnement. Réponse de GET /v1/billing/budget (JSON plat) :
 //   { api_budget: {...}, vibe_budget: {...} } — le %/budget du plan Vibe
 //   vit dans vibe_budget ; api_budget est l'allocation API (~25,50 €/mois).
 // usage_percentage est un pourcentage (42 = 42 %).
-async function fetchAccountBudget({ fetchImpl, token, headers, t }) {
+async function fetchAccountBudget({ fetchImpl, apiKey, t }) {
   const tn = makeTn(t);
-  const res = await fetchJsonWithBearer({ fetchImpl, url: API_BUDGET_URL, token, headers, t });
+  const res = await fetchJsonWithBearer({ fetchImpl, url: API_BUDGET_URL, apiKey, t });
   if (!res.ok) return res;
   const data = res.json ?? null;
   if (!data || typeof data !== "object" || Array.isArray(data)) {
@@ -150,14 +113,13 @@ async function fetchAccountBudget({ fetchImpl, token, headers, t }) {
   return { ok: true, accountBudget: record };
 }
 
-// Palier du compte via GET /v1/billing/subscription (+ tenant).
-async function fetchSubscriptionPlan({ fetchImpl, token, headers, t }) {
+// Palier du compte via GET /v1/billing/subscription.
+async function fetchSubscriptionPlan({ fetchImpl, apiKey, t }) {
   const tn = makeTn(t);
   const res = await fetchJsonWithBearer({
     fetchImpl,
     url: API_SUBSCRIPTION_URL,
-    token,
-    headers,
+    apiKey,
     t,
   });
   if (!res.ok) return res;
@@ -181,9 +143,9 @@ async function fetchSubscriptionPlan({ fetchImpl, token, headers, t }) {
 }
 
 // Rafraîchit les sources « compte » dans le store et renvoie le résumé.
-// `token` = ID token (Bearer) ; le tenant est résolu (ou relu du cache store)
-// puis passé en headers. Sans token, tout échoue vite (err_no_token).
-async function refreshAccount({ store, fetchImpl = fetch, token, t }) {
+// `apiKey` = clé API (Bearer) obtenue par browser sign-in. Sans clé, tout
+// échoue vite (err_no_token).
+async function refreshAccount({ store, fetchImpl = fetch, apiKey, t }) {
   const tn = makeTn(t);
   const failAll = async (err) => {
     await store.set({ accountBudgetError: err, subscriptionPlanError: err });
@@ -194,19 +156,10 @@ async function refreshAccount({ store, fetchImpl = fetch, token, t }) {
       subscriptionPlanError: err,
     };
   };
-  if (typeof token !== "string" || !token) return failAll(tn("err_no_token"));
-  // tenant : cache 24 h dans le store
-  let tenant = (await store.get("tenant")).tenant ?? null;
-  if (!tenant || !tenant.organizationId || Date.now() - (tenant.fetchedAt ?? 0) > TENANT_TTL_MS) {
-    const r = await resolveTenant({ fetchImpl, token, t });
-    if (!r.ok) return failAll(r.error);
-    tenant = r.tenant;
-    await store.set({ tenant });
-  }
-  const headers = tenantHeaders(tenant);
-  const [adminRes, planRes] = await Promise.allSettled([
-    fetchAccountBudget({ fetchImpl, token, headers, t }),
-    fetchSubscriptionPlan({ fetchImpl, token, headers, t }),
+  if (typeof apiKey !== "string" || !apiKey) return failAll(tn("err_no_token"));
+  const [budgetRes, planRes] = await Promise.allSettled([
+    fetchAccountBudget({ fetchImpl, apiKey, t }),
+    fetchSubscriptionPlan({ fetchImpl, apiKey, t }),
   ]);
   const out = {};
   const apply = (key, errKey, r) => {
@@ -219,7 +172,7 @@ async function refreshAccount({ store, fetchImpl = fetch, token, t }) {
     return { [errKey]: r.error, ...(r.debug ? { [key + "Debug"]: r.debug } : {}) };
   };
   const patch = {};
-  if (adminRes.status === "fulfilled") Object.assign(patch, apply("accountBudget", "accountBudgetError", adminRes.value));
+  if (budgetRes.status === "fulfilled") Object.assign(patch, apply("accountBudget", "accountBudgetError", budgetRes.value));
   if (planRes.status === "fulfilled") Object.assign(patch, apply("subscriptionPlan", "subscriptionPlanError", planRes.value));
   await store.set(patch);
   return {
@@ -233,11 +186,7 @@ async function refreshAccount({ store, fetchImpl = fetch, token, t }) {
 module.exports = {
   API_BUDGET_URL,
   API_SUBSCRIPTION_URL,
-  TENANT_URL,
-  TENANT_TTL_MS,
   fetchJsonWithBearer,
-  resolveTenant,
-  tenantHeaders,
   fetchAccountBudget,
   fetchSubscriptionPlan,
   refreshAccount,

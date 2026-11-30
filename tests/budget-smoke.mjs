@@ -1,6 +1,5 @@
 // Smoke test de la lecture de conso compte (budget.js) avec fetch mocké :
-// header Bearer + headers tenant (x-external-organization-id), résolution du
-// tenant via /v1/users/me/workspaces (cache 24 h dans le store), parsing de
+// header Bearer avec la clé API (browser sign-in), parsing de
 // /v1/billing/budget (vibe_budget prioritaire, JSON plat), plan via
 // /v1/billing/subscription, 401 géré, refreshAccount écrit les bonnes clés
 // (et erreurs) dans le store. La partie crédits PAYG a été retirée.
@@ -10,12 +9,9 @@ import pkg from "../src/main/budget.js";
 const {
   fetchAccountBudget,
   fetchSubscriptionPlan,
-  resolveTenant,
-  tenantHeaders,
   refreshAccount,
   API_BUDGET_URL,
   API_SUBSCRIPTION_URL,
-  TENANT_URL,
 } = pkg;
 
 import { createStore } from "../src/main/store.js";
@@ -33,9 +29,7 @@ const check = (name, ok, extra = "") => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${extra ? " — " + extra : ""}`);
 };
 
-const TOKEN = "id-token-test";
-const TENANT = { organizationId: "org-1", workspaceId: "ws-1", fetchedAt: Date.now() };
-const TENANT_HEADERS = tenantHeaders(TENANT);
+const API_KEY = "sk-test-key";
 
 // t factice : rend "clé cle=valeur,..." pour pouvoir checker les clés err_*
 const tFake = (key, subs) =>
@@ -43,43 +37,7 @@ const tFake = (key, subs) =>
     ? `${key} ${Object.entries(subs).map(([k, v]) => `${k}=${v}`).join(",")}`
     : key;
 
-// --- resolveTenant ---
-{
-  const calls = [];
-  const fetchImpl = async (url, opts) => {
-    calls.push({ url, opts });
-    return {
-      ok: true,
-      status: 200,
-      redirected: false,
-      url,
-      json: async () => ({
-        workspaces: [{ id: "ws-1", name: "Default Workspace", organization_id: "org-1" }],
-      }),
-    };
-  };
-  const r = await resolveTenant({ fetchImpl, token: TOKEN, t: tFake });
-  check("tenant url", calls[0].url === TENANT_URL);
-  check("Bearer header", calls[0].opts.headers.Authorization === `Bearer ${TOKEN}`);
-  check(
-    "tenant résolu",
-    r.ok && r.tenant.organizationId === "org-1" && r.tenant.workspaceId === "ws-1"
-  );
-  check(
-    "tenantHeaders",
-    TENANT_HEADERS["x-external-organization-id"] === "org-1" &&
-      TENANT_HEADERS["x-external-workspace-id"] === "ws-1" &&
-      Object.keys(tenantHeaders(null)).length === 0
-  );
-  const rEmpty = await resolveTenant({
-    fetchImpl: async (url) => ({ ok: true, status: 200, redirected: false, url, json: async () => ({ workspaces: [] }) }),
-    token: TOKEN,
-    t: tFake,
-  });
-  check("pas de workspace -> err_no_tenant", !rEmpty.ok && rEmpty.error === "err_no_tenant");
-}
-
-// --- /v1/billing/budget : JSON plat, vibe_budget prioritaire ---
+// --- /v1/billing/budget : JSON plat, vibe_budget prioritaire, Bearer clé ---
 {
   const calls = [];
   const fetchImpl = async (url, opts) => {
@@ -97,12 +55,12 @@ const tFake = (key, subs) =>
       }),
     };
   };
-  const r = await fetchAccountBudget({ fetchImpl, token: TOKEN, headers: TENANT_HEADERS });
+  const r = await fetchAccountBudget({ fetchImpl, apiKey: API_KEY });
   check("budget url", calls[0].url === API_BUDGET_URL);
   check(
-    "Bearer + tenant headers",
-    calls[0].opts.headers.Authorization === `Bearer ${TOKEN}` &&
-      calls[0].opts.headers["x-external-organization-id"] === "org-1"
+    "Bearer = clé API (pas de header tenant)",
+    calls[0].opts.headers.Authorization === `Bearer ${API_KEY}` &&
+      calls[0].opts.headers["x-external-organization-id"] === undefined
   );
   check(
     "vibe_budget extrait (pas le top-level)",
@@ -115,8 +73,7 @@ const tFake = (key, subs) =>
 {
   const r401 = await fetchAccountBudget({
     fetchImpl: async () => ({ ok: false, status: 401, redirected: false, url: API_BUDGET_URL }),
-    token: TOKEN,
-    headers: TENANT_HEADERS,
+    apiKey: API_KEY,
     t: tFake,
   });
   check(
@@ -126,7 +83,7 @@ const tFake = (key, subs) =>
   );
   const rRedir = await fetchAccountBudget({
     fetchImpl: async () => ({ ok: true, status: 200, redirected: true, url: "https://auth.mistral.ai/login" }),
-    token: TOKEN,
+    apiKey: API_KEY,
     t: tFake,
   });
   check("redirect auth -> err_token_redirect", !rRedir.ok && rRedir.error.includes("err_token_redirect"), rRedir.error);
@@ -144,34 +101,23 @@ const tFake = (key, subs) =>
       json: async () => ({ plan_name: "INDIVIDUAL", payg_enabled: false, enterprise: false }),
     };
   };
-  const r = await fetchSubscriptionPlan({ fetchImpl, token: TOKEN, headers: TENANT_HEADERS });
+  const r = await fetchSubscriptionPlan({ fetchImpl, apiKey: API_KEY });
   check("plan détecté (INDIVIDUAL)", r.ok && r.subscriptionPlan.plan === "individual" && r.subscriptionPlan.source === "api-subscription", JSON.stringify(r.subscriptionPlan?.plan));
 }
 
-// --- refreshAccount : tenant résolu puis mis en cache, store, sans token ---
+// --- refreshAccount : sans clé puis avec clé, persistance store ---
 {
   const dir = mkdtempSync(join(tmpdir(), "systral-test-"));
   const store = createStore(join(dir, "store.json"));
-  // sans token : tout échoue vite, erreurs (clés i18n) écrites, pas de crash
-  const summary = await refreshAccount({ store, token: null, t: tFake });
-  check("sans token -> err_no_token", summary.accountBudgetError === "err_no_token" && summary.accountBudget === null && summary.subscriptionPlanError === "err_no_token");
+  // sans clé : tout échoue vite, erreurs (clés i18n) écrites, pas de crash
+  const summary = await refreshAccount({ store, apiKey: null, t: tFake });
+  check("sans clé -> err_no_token", summary.accountBudgetError === "err_no_token" && summary.accountBudget === null && summary.subscriptionPlanError === "err_no_token");
   const st = await store.get(["accountBudgetError", "subscriptionPlanError"]);
   check("erreurs persistées dans le store", st.accountBudgetError === "err_no_token" && st.subscriptionPlanError === "err_no_token");
 
   const seenAuth = [];
-  const seenTenant = [];
   const fetchImpl = async (url, opts) => {
     seenAuth.push(opts?.headers?.Authorization);
-    seenTenant.push(opts?.headers?.["x-external-organization-id"]);
-    if (url === TENANT_URL) {
-      return {
-        ok: true,
-        status: 200,
-        redirected: false,
-        url,
-        json: async () => ({ workspaces: [{ id: "ws-1", organization_id: "org-1" }] }),
-      };
-    }
     if (url === API_BUDGET_URL) {
       return {
         ok: true,
@@ -186,44 +132,38 @@ const tFake = (key, subs) =>
     }
     return { ok: false, status: 404, redirected: false, url, json: async () => ({}) };
   };
-  const s2 = await refreshAccount({ store, fetchImpl, token: TOKEN, t: tFake });
+  const s2 = await refreshAccount({ store, fetchImpl, apiKey: API_KEY, t: tFake });
   check(
-    "refresh avec token -> tenant résolu, budget ok, plan ok",
+    "refresh avec clé -> budget ok, plan ok",
     s2.accountBudget?.vibe?.usage_percentage === 42 &&
       s2.accountBudgetError === null &&
       s2.subscriptionPlan?.plan === "individual",
     JSON.stringify({ b: s2.accountBudget?.vibe?.usage_percentage, p: s2.subscriptionPlan?.plan })
   );
   check(
-    "Bearer ID token + tenant header sur les appels billing (pas sur l'appel tenant)",
-    seenAuth.length === 3 &&
-      seenAuth.every((h) => h === `Bearer ${TOKEN}`) &&
-      seenTenant[0] === undefined &&
-      seenTenant.slice(1).every((h) => h === "org-1") &&
+    "Bearer clé API sur les deux appels (jamais de Promise dans le header)",
+    seenAuth.length === 2 &&
+      seenAuth.every((h) => h === `Bearer ${API_KEY}`) &&
       !seenAuth.some((h) => h.includes("Promise")),
-    JSON.stringify({ seenAuth, seenTenant })
+    JSON.stringify(seenAuth)
   );
-  const persisted = await store.get(["accountBudget", "accountBudgetError", "subscriptionPlan", "tenant"]);
+  const persisted = await store.get(["accountBudget", "accountBudgetError", "subscriptionPlan"]);
   check(
-    "données + tenant persistés dans le store",
+    "données persistées dans le store",
     persisted.accountBudget?.vibe?.usage_percentage === 42 &&
       persisted.accountBudgetError === null &&
-      persisted.subscriptionPlan?.plan === "individual" &&
-      persisted.tenant?.organizationId === "org-1",
-    JSON.stringify(persisted.tenant?.organizationId)
+      persisted.subscriptionPlan?.plan === "individual"
   );
 
-  // 2e refresh dans la foulée : tenant relu du cache (pas d'appel TENANT_URL)
-  let tenantCalls = 0;
-  const fetchImpl2 = async (url, opts) => {
-    if (url === TENANT_URL) tenantCalls++;
+  // 2e refresh : budget mis à jour
+  const fetchImpl2 = async (url) => {
     if (url === API_BUDGET_URL) {
       return { ok: true, status: 200, redirected: false, url, json: async () => ({ vibe_budget: { usage_percentage: 50, initial_budget: 255 } }) };
     }
     return { ok: false, status: 404, redirected: false, url, json: async () => ({}) };
   };
-  const s3 = await refreshAccount({ store, fetchImpl: fetchImpl2, token: TOKEN, t: tFake });
-  check("tenant en cache 24 h (pas de nouvel appel) + budget rafraîchi", tenantCalls === 0 && s3.accountBudget?.vibe?.usage_percentage === 50);
+  const s3 = await refreshAccount({ store, fetchImpl: fetchImpl2, apiKey: API_KEY, t: tFake });
+  check("2e refresh -> budget rafraîchi", s3.accountBudget?.vibe?.usage_percentage === 50);
 
   rmSync(dir, { recursive: true, force: true });
 }
