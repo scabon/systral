@@ -5,7 +5,10 @@
 
 .DESCRIPTION
     Usage:
-        tools\build-win.ps1              # nsis only -> dist\Systral Setup <version>.exe + dist\win-unpacked
+        tools\build-win.ps1              # nsis multi-arch (x64+arm64, cf. build.win.target.arch)
+                                          # -> dist\Systral Setup <version>.exe (universel) + dist\win-unpacked + dist\win-arm64-unpacked
+                                          # NOTE: ne PAS passer "nsis" en argument CLI (electron-builder --win nsis
+                                          # fige l'arch sur celle de l'hôte et ignore build.win.target.arch)
         tools\build-win.ps1 -All         # win nsis + mac dmg + linux AppImage/deb
         tools\build-win.ps1 -Install     # build win + silent uninstall + silent install (/S) + relaunch
 
