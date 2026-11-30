@@ -81,6 +81,8 @@ const I18N_MESSAGES = {
     account_disconnect: "Se déconnecter",
     auth_login_hint: "Votre navigateur va s'ouvrir sur la page de connexion Mistral (console.mistral.ai)…",
     auth_login_pending: "Validez la connexion dans votre navigateur : {link}",
+    auth_login_note:
+      "La page Mistral affichera « Authorize Mistral Vibe Code? » : c'est le nom du client CLI officiel utilisé pour cette connexion — validez normalement.",
     auth_login_done: "Connecté à Mistral — conso du compte disponible.",
     auth_login_timeout: "Connexion annulée ou expirée (validation non faite à temps).",
     auth_logged_out: "Déconnecté du compte Mistral.",
@@ -195,6 +197,8 @@ const I18N_MESSAGES = {
     account_disconnect: "Sign out",
     auth_login_hint: "Your browser will open the Mistral sign-in page (console.mistral.ai)…",
     auth_login_pending: "Approve the sign-in in your browser: {link}",
+    auth_login_note:
+      "The Mistral page will show \"Authorize Mistral Vibe Code?\": that is the official CLI client name used for this sign-in — just approve.",
     auth_login_done: "Signed in to Mistral — account usage available.",
     auth_login_timeout: "Sign-in cancelled or expired (not validated in time).",
     auth_logged_out: "Signed out of the Mistral account.",

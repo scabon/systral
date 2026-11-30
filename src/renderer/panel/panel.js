@@ -333,6 +333,12 @@ btnConnect.addEventListener("click", async () => {
         });
         const parts = t("auth_login_pending").split("{link}");
         authStatusEl.append(parts[0], link, parts[1] ?? "");
+        // la page de consentement Mistral affiche « Authorize Mistral Vibe Code? »
+        // (nom du client CLI officiel, fixé côté serveur) : on le précise pour
+        // éviter toute surprise
+        const note = document.createElement("span");
+        note.textContent = ` — ${t("auth_login_note")}`;
+        authStatusEl.append(note);
       } else {
         flashAuthStatus(r.ok ? t("auth_login_done") : t("auth_login_timeout"));
       }
