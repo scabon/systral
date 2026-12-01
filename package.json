@@ -80,10 +80,13 @@
     "linux": {
       "target": [
         "AppImage",
-        "deb"
+        "deb",
+        "tar.gz"
       ],
       "icon": "assets/icons/icon-256.png",
-      "category": "Utility"
+      "category": "Utility",
+      "desktopName": "systral.desktop",
+      "syncDesktopName": true
     }
   }
 }
