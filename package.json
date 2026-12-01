@@ -7,6 +7,7 @@
     "email": "support@cabon14.com"
   },
   "main": "src/main/main.js",
+  "desktopName": "systral",
   "scripts": {
     "start": "electron .",
     "smoke": "electron . --smoke",
@@ -85,7 +86,6 @@
       ],
       "icon": "assets/icons/icon-256.png",
       "category": "Utility",
-      "desktopName": "systral.desktop",
       "syncDesktopName": true
     }
   }
