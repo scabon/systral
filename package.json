@@ -27,7 +27,8 @@
     "appId": "com.cabon14.systral",
     "productName": "Systral",
     "directories": {
-      "output": "dist"
+      "output": "dist",
+      "resources": "build"
     },
     "files": [
       "src/**/*",

@@ -1,0 +1,63 @@
+r"""APPX/MSIX visual assets for the Microsoft Store package, from assets/icon-source.png.
+
+Why: electron-builder's appx target embeds its DEFAULT assets (SampleAppx.*.png =
+the Electron logo) into assets\*.png of the AppxManifest unless the build
+resources contain an `appx/` directory with user assets (AppxTarget.js:
+getResource(undefined, "appx")). The taskbar icon / Start tile of a packaged
+(full-trust) app comes from these manifest logos, NOT from the exe icon —
+without this dir the taskbar shows the Electron icon (regression seen
+2026-12-02 on the v1.3.0 appx).
+
+Usage:
+    python tools/appx-icons.py
+
+Output (build/appx/):
+    StoreLogo.png (50x50), Square44x44Logo.png, Square150x150Logo.png,
+    Wide310x150Logo.png + .scale-XXX variants (HiDPI taskbar via resources.pri).
+"""
+
+import os
+
+from PIL import Image
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(REPO, "assets", "icon-source.png")
+OUT_DIR = os.path.join(REPO, "build", "appx")
+
+SCALES = [100, 125, 150, 200, 400]
+
+
+def square(name, base, scales):
+    src = Image.open(SRC).convert("RGBA")
+    for s in scales:
+        size = base * s // 100
+        im = src.resize((size, size), Image.LANCZOS)
+        suffix = "" if s == 100 else ".scale-%d" % s
+        im.save(os.path.join(OUT_DIR, "%s%s.png" % (name, suffix)))
+
+
+def wide():
+    # Wide310x150Logo: icon centered on a 310x150 transparent canvas
+    src = Image.open(SRC).convert("RGBA")
+    for s in (100, 200):
+        w, h = 310 * s // 100, 150 * s // 100
+        canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        icon = src.resize((h, h), Image.LANCZOS)
+        canvas.alpha_composite(icon, ((w - h) // 2, 0))
+        suffix = "" if s == 100 else ".scale-%d" % s
+        canvas.save(os.path.join(OUT_DIR, "Wide310x150Logo%s.png" % suffix))
+
+
+def main():
+    os.makedirs(OUT_DIR, exist_ok=True)
+    square("StoreLogo", 50, [100, 200])
+    square("Square44x44Logo", 44, SCALES)
+    square("Square150x150Logo", 150, [100, 200])
+    wide()
+    print("appx assets in", OUT_DIR)
+    for f in sorted(os.listdir(OUT_DIR)):
+        print(" ", f)
+
+
+if __name__ == "__main__":
+    main()
