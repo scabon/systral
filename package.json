@@ -59,7 +59,7 @@
       "icon": "assets/icons/icon.ico"
     },
     "appx": {
-      "identityName": "Cabon14.Systral",
+      "identityName": "Systral",
       "publisher": "CN=Cabon14",
       "publisherDisplayName": "Cabon14",
       "languages": [
