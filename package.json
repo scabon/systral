@@ -66,6 +66,17 @@
         "fr-FR"
       ]
     },
+    "msix": {
+      "identityName": "Cabon14.Systral",
+      "publisher": "CN=Cabon14",
+      "publisherDisplayName": "Cabon14",
+      "languages": [
+        "en-US",
+        "fr-FR"
+      ],
+      "displayName": "Systral",
+      "description": "Fenêtre de suivi de la consommation Mistral (compte, quotas, badge) pour Windows."
+    },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
