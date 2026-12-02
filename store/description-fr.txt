@@ -14,6 +14,6 @@ Fonctionnalités :
 
 Respect de la vie privée : pas d'analytique, pas de pistage, pas de compte à créer côté développeur. L'app ne lit que la facturation de votre propre compte Mistral (plan Vibe, allocation API) via une clé API stockée chiffrée localement. Rien n'est envoyé à quiconque.
 
-Achat unique de 1 € — pas d'abonnement, pas d'achat in-app. Le code est ouvert (licence MIT) et l'app peut aussi être soutenue par dons volontaires (Liberapay, Tipeee).
+Gratuit — pas d'abonnement, pas d'achat in-app. Le code est ouvert (licence MIT) et l'app peut être soutenue par dons volontaires (Liberapay, Tipeee).
 
 Systral est un outil indépendant, sans lien avec Mistral.

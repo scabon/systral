@@ -14,6 +14,6 @@ Features:
 
 Privacy first: no analytics, no tracking, no account to create on the developer's side. The app only reads the billing of your own Mistral account (Vibe plan, API allowance) through an API key stored encrypted locally. Nothing is sent to anyone.
 
-One-time purchase of €1 — no subscription, no in-app purchases. The code is open source (MIT license) and the app can also be supported with voluntary donations (Liberapay, Tipeee).
+Free — no subscription, no in-app purchases. The code is open source (MIT license) and the app can be supported with voluntary donations (Liberapay, Tipeee).
 
 Systral is an independent tool, not affiliated with Mistral.
