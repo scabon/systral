@@ -14,8 +14,9 @@ Usage:
     python tools/screenshot.py
 
 Output:
-    store/screenshots/*.png (git-tracked store assets; captions in
-    store/captions.md)
+    ../schatzy/internal-repos/systral/store/screenshots/*.png — the systral
+    repo goes public, store screenshots stay private in the schatzy repo
+    (captions in ../schatzy/internal-repos/systral/store/captions.md)
 """
 import json
 import os
@@ -32,7 +33,9 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(REPO, "dist", "win-unpacked", "Systral.exe")
 ELECTRON = os.path.join(REPO, "node_modules", "electron", "dist", "electron.exe")
 SEED_APIKEY = os.path.join(REPO, "tools", "seed-apikey.cjs")
-OUT_DIR = os.path.join(REPO, "store", "screenshots")
+# Store assets are private (schatzy repo) — the systral repo itself is public.
+STORE_DIR = os.path.normpath(os.path.join(REPO, "..", "schatzy", "internal-repos", "systral", "store"))
+OUT_DIR = os.path.join(STORE_DIR, "screenshots")
 
 W, H = 1920, 1080  # Microsoft Store screenshot size
 LIGHT_BG = "#eef0f4"
