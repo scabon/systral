@@ -28,7 +28,7 @@
     "productName": "Systral",
     "directories": {
       "output": "dist",
-      "resources": "build"
+      "buildResources": "build"
     },
     "files": [
       "src/**/*",
