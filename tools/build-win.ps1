@@ -92,7 +92,8 @@ try {
         if (-not $setup) { throw 'no "Systral Setup *.exe" found in dist' }
         Write-Host "Silent install: $($setup.FullName) /S"
         & $setup.FullName /S
-        if ($LASTEXITCODE -ne 0) { throw "installer failed (exit $LASTEXITCODE)" }
+        # -SkipBuild: aucune commande native précédente -> $LASTEXITCODE peut être $null
+        if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "installer failed (exit $LASTEXITCODE)" }
         # attendre que l'exe soit bien là avant de lancer
         $there = $false
         for ($w = 0; $w -lt 30 -and -not $there; $w++) {
