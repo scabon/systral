@@ -470,6 +470,11 @@ const ACTION_GLYPHS = {
     c.circle(m, m - s * 0.18, s * 0.06, WHITE);
     c.line(m, m - s * 0.06, m, m + s * 0.24, s * 0.09, WHITE);
   },
+  exit: (c, s, m) => {
+    // croix "X"
+    c.line(m - s * 0.18, m - s * 0.18, m + s * 0.18, m + s * 0.18, s * 0.08, WHITE);
+    c.line(m + s * 0.18, m - s * 0.18, m - s * 0.18, m + s * 0.18, s * 0.08, WHITE);
+  },
 };
 
 for (const [name, drawFn] of Object.entries(ACTION_GLYPHS)) {

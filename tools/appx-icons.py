@@ -27,8 +27,22 @@ OUT_DIR = os.path.join(REPO, "build", "appx")
 SCALES = [100, 125, 150, 200, 400]
 
 
-def square(name, base, scales):
+def load_cropped():
+    # Recadre la source sur son contenu opaque (bbox alpha) : la source a ~8 %
+    # de marge transparente -> sans crop, l'icône paraît plus petite que celle
+    # de l'exe/.ico (vu 2026-12-02 sur le tile Start du .appx).
     src = Image.open(SRC).convert("RGBA")
+    mask = src.getchannel("A").point(lambda p: 255 if p > 10 else 0)
+    bbox = mask.getbbox() or (0, 0, *src.size)
+    pad = max(2, int(min(bbox[2] - bbox[0], bbox[3] - bbox[1]) * 0.02))
+    l, t, r, b = bbox
+    l, t = max(0, l - pad), max(0, t - pad)
+    r, b = min(src.size[0], r + pad), min(src.size[1], b + pad)
+    return src.crop((l, t, r, b))
+
+
+def square(name, base, scales):
+    src = load_cropped()
     for s in scales:
         size = base * s // 100
         im = src.resize((size, size), Image.LANCZOS)
@@ -38,7 +52,7 @@ def square(name, base, scales):
 
 def wide():
     # Wide310x150Logo: icon centered on a 310x150 transparent canvas
-    src = Image.open(SRC).convert("RGBA")
+    src = load_cropped()
     for s in (100, 200):
         w, h = 310 * s // 100, 150 * s // 100
         canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))

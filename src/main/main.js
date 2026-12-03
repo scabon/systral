@@ -232,7 +232,7 @@ async function applySettingsSideEffects(settings) {
 
 // ---------- actions (menu clic droit sur l'icône taskbar/dock) ----------
 
-const OS_ACTIONS = ["open-chat", "refresh", "panel", "settings", "help", "changelog", "about"];
+const OS_ACTIONS = ["open-chat", "refresh", "panel", "settings", "help", "changelog", "about", "exit"];
 
 function actionFromArgs(argv) {
   const a = argv.find((x) => x.startsWith("--systral-action="));
@@ -250,6 +250,11 @@ function doAction(name) {
       break;
     case "panel":
       ctx.windows.openPanel();
+      break;
+    case "exit":
+      // Atteint uniquement dans la 1re instance (second-instance y relaye
+      // l'action ; la 2e quitte avant via !hasInstanceLock) -> quit() sûr.
+      quit();
       break;
     default:
       ctx.windows.openPanel(name); // settings | help | changelog | about
@@ -271,6 +276,8 @@ function buildOsMenus(settings) {
     { label: t("menu_help"), action: "help" },
     { label: t("menu_changelog"), action: "changelog" },
     { label: t("menu_about"), action: "about" },
+    { type: "separator" },
+    { label: t("menu_quit"), action: "exit" },
   ];
   if (process.platform === "win32") {
     // En dev (electron.exe <app>), il faut passer le chemin ABSOLU de l'app :
