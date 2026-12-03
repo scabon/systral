@@ -11,6 +11,9 @@
                                           # fige l'arch sur celle de l'hôte et ignore build.win.target.arch)
         tools\build-win.ps1 -All         # win nsis + mac dmg + linux AppImage/deb
         tools\build-win.ps1 -Install     # build win + silent uninstall + silent install (/S) + relaunch
+        tools\build-win.ps1 -Install -SkipBuild
+                                          # installe le dist\\Systral Setup *.exe le plus récent SANS rebuild
+                                          # (build délégué ryzen: convoi/build-desktop.sh systral win)
 
     - kills any running Systral.exe first (electron-builder fails with EPERM
       on the locked files of dist\win-unpacked otherwise; the uninstaller
@@ -21,7 +24,8 @@
 #>
 param(
     [switch]$All,
-    [switch]$Install
+    [switch]$Install,
+    [switch]$SkipBuild   # 2026-12-02: build délégué au ryzen via convoi (build-desktop.sh systral win) -> installer le .exe déjà dans dist\ sans rebuild local
 )
 
 $ErrorActionPreference = 'Stop'
@@ -45,8 +49,12 @@ try {
     # --publish never : electron-builder tente sinon une publication implicite
     # (détection CI) qui échoue sans GH_TOKEN et fait échouer tout le build
     # alors que l'installeur NSIS est déjà produit.
-    if ($All -and -not $Install) { npm run dist -- --publish never } else { npm run dist:win -- --publish never }
-    if ($LASTEXITCODE -ne 0) { throw "electron-builder failed (exit $LASTEXITCODE)" }
+    if (-not $SkipBuild) {
+        if ($All -and -not $Install) { npm run dist -- --publish never } else { npm run dist:win -- --publish never }
+        if ($LASTEXITCODE -ne 0) { throw "electron-builder failed (exit $LASTEXITCODE)" }
+    } else {
+        Write-Host 'SkipBuild: on installe le "Systral Setup *.exe" le plus récent de dist\ (build convoi/ryzen)'
+    }
 
     if ($Install) {
         # silent uninstall of a previous per-user install (NSIS), if present.
