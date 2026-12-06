@@ -24,7 +24,10 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO, "assets", "icon-source.png")
 OUT_DIR = os.path.join(REPO, "build", "appx")
 
-SCALES = [100, 125, 150, 200, 400]
+SCALES = [100]  # 2026-12-03: ne PAS remettre de variantes .scale-XXX — leur présence
+# déclenche makepri (resources.pri) via electron-builder, et makepri plante
+# (0xC0000005) quand le cache winCodeSign fraîchement extrait est scanné par
+# Defender au chargement. Windows upscale alors les PNG de base (44/150/50).
 
 
 def load_cropped():
