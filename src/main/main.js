@@ -16,8 +16,30 @@ const fs = require("node:fs");
 const { app, Menu, Notification, nativeTheme, shell } = require("electron");
 
 // AppUserModelID fixe (domaine possédé) : groupement propre du bouton dans la
-// barre des tâches Windows, même en dev.
-app.setAppUserModelId("com.cabon14.systral");
+// barre des tâches Windows, même en dev. En mode PACKAGÉ (appx Store), le bouton
+// taskbar utilise le PFN du package comme AUMID : si on garde l'appId, la jump
+// list écrite sous l'appId n'apparaît pas au clic droit (vu 2026-12-03).
+let aumid = "com.cabon14.systral";
+if (app.isPackaged) {
+  const m = process.execPath.match(/WindowsApps[\\/]+([^\\/]+)/i);
+  if (m) {
+    aumid = m[1]; // install Store : C:\Program Files\WindowsApps\<PFN>\...
+  } else {
+    // dev register (Add-AppxPackage -Register sur un dossier) : lire le PFN du
+    // package dont l'InstallLocation est la racine du .appx décompressé
+    try {
+      const root = path.join(process.resourcesPath, "..", "..");
+      const out = require("node:child_process").execFileSync(
+        "powershell",
+        ["-NoProfile", "-Command",
+          `(Get-AppxPackage | Where-Object { $_.InstallLocation -and $_.InstallLocation.TrimEnd('\\') -eq '${root.replace(/\\/g, "\\\\")}' }).PackageFamilyName`],
+        { encoding: "utf8", timeout: 8000 }
+      );
+      if (out.trim()) aumid = out.trim();
+    } catch { /* garde l'appId */ }
+  }
+}
+app.setAppUserModelId(aumid);
 
 // Icône de l'AUMID lue par le shell pour le bouton taskbar (si l'icône de la
 // fenêtre n'est pas retenue) : DefaultIcon -> icon.ico multi-tailles déployé
