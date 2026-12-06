@@ -20,7 +20,10 @@ const { app, Menu, Notification, nativeTheme, shell } = require("electron");
 // taskbar utilise le PFN du package comme AUMID : si on garde l'appId, la jump
 // list écrite sous l'appId n'apparaît pas au clic droit (vu 2026-12-03).
 let aumid = "com.cabon14.systral";
-if (app.isPackaged) {
+// Détection "packagé" fiable en dev register aussi : AppxManifest.xml à la
+// racine du package (app.isPackaged ne voit que WindowsApps\...).
+const pkgRoot = path.join(process.resourcesPath, "..", "..");
+if (fs.existsSync(path.join(pkgRoot, "AppxManifest.xml"))) {
   const m = process.execPath.match(/WindowsApps[\\/]+([^\\/]+)/i);
   if (m) {
     aumid = m[1]; // install Store : C:\Program Files\WindowsApps\<PFN>\...
@@ -28,11 +31,10 @@ if (app.isPackaged) {
     // dev register (Add-AppxPackage -Register sur un dossier) : lire le PFN du
     // package dont l'InstallLocation est la racine du .appx décompressé
     try {
-      const root = path.join(process.resourcesPath, "..", "..");
       const out = require("node:child_process").execFileSync(
         "powershell",
         ["-NoProfile", "-Command",
-          `(Get-AppxPackage | Where-Object { $_.InstallLocation -and $_.InstallLocation.TrimEnd('\\') -eq '${root.replace(/\\/g, "\\\\")}' }).PackageFamilyName`],
+          `(Get-AppxPackage | Where-Object { $_.InstallLocation -and $_.InstallLocation.TrimEnd('\\') -eq '${pkgRoot.replace(/\\/g, "\\\\")}' }).PackageFamilyName`],
         { encoding: "utf8", timeout: 8000 }
       );
       if (out.trim()) aumid = out.trim();
