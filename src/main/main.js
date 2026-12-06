@@ -34,8 +34,8 @@ if (fs.existsSync(path.join(pkgRoot, "AppxManifest.xml"))) {
       const out = require("node:child_process").execFileSync(
         "powershell",
         ["-NoProfile", "-Command",
-          `(Get-AppxPackage | Where-Object { $_.InstallLocation -and $_.InstallLocation.TrimEnd('\\') -eq '${pkgRoot.replace(/\\/g, "\\\\")}' }).PackageFamilyName`],
-        { encoding: "utf8", timeout: 8000 }
+          "(Get-AppxPackage | Where-Object { $_.InstallLocation -and $_.InstallLocation.TrimEnd([char]92) -eq $env:SYSTRAL_PKG_ROOT }).PackageFamilyName"],
+        { encoding: "utf8", timeout: 8000, env: { ...process.env, SYSTRAL_PKG_ROOT: pkgRoot } }
       );
       if (out.trim()) aumid = out.trim();
     } catch { /* garde l'appId */ }
@@ -56,7 +56,7 @@ if (process.platform === "win32") {
       "reg",
       [
         "add",
-        "HKCU\\Software\\Classes\\AppUserModelId\\com.cabon14.systral\\DefaultIcon",
+        "HKCU\\Software\\Classes\\AppUserModelId\\" + aumid + "\\DefaultIcon",
         "/ve",
         "/d",
         `${aumidIcon},0`,
