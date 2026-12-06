@@ -42,6 +42,24 @@ if (fs.existsSync(path.join(pkgRoot, "AppxManifest.xml"))) {
   }
 }
 app.setAppUserModelId(aumid);
+// DEBUG temporaire : tracer la détection d'AUMID en packagé
+try {
+  fs.writeFileSync(
+    path.join(os.tmpdir(), "systral-aumid-debug.txt"),
+    JSON.stringify(
+      {
+        execPath: process.execPath,
+        resourcesPath: process.resourcesPath,
+        pkgRoot,
+        manifestExists: fs.existsSync(path.join(pkgRoot, "AppxManifest.xml")),
+        aumid,
+        isPackaged: app.isPackaged,
+      },
+      null,
+      2
+    )
+  );
+} catch {}
 
 // Icône de l'AUMID lue par le shell pour le bouton taskbar (si l'icône de la
 // fenêtre n'est pas retenue) : DefaultIcon -> icon.ico multi-tailles déployé
