@@ -56,7 +56,7 @@ def square(name, base, scales):
 def wide():
     # Wide310x150Logo: icon centered on a 310x150 transparent canvas
     src = load_cropped()
-    for s in (100, 200):
+    for s in SCALES:
         w, h = 310 * s // 100, 150 * s // 100
         canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         icon = src.resize((h, h), Image.LANCZOS)
@@ -67,9 +67,11 @@ def wide():
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
-    square("StoreLogo", 50, [100, 200])
+    for f in os.listdir(OUT_DIR):  # propre: supprime les anciens .scale-* aussi
+        os.remove(os.path.join(OUT_DIR, f))
+    square("StoreLogo", 50, SCALES)
     square("Square44x44Logo", 44, SCALES)
-    square("Square150x150Logo", 150, [100, 200])
+    square("Square150x150Logo", 150, SCALES)
     wide()
     print("appx assets in", OUT_DIR)
     for f in sorted(os.listdir(OUT_DIR)):
