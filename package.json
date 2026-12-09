@@ -59,8 +59,8 @@
       "icon": "assets/icons/icon.ico"
     },
     "appx": {
-      "identityName": "Systral",
-      "publisher": "CN=Cabon14",
+      "identityName": "Cabon14.systral",
+      "publisher": "CN=E5C83896-5FA3-4489-BDD3-CDE670A43CC4",
       "publisherDisplayName": "Cabon14",
       "backgroundColor": "#14141c",
       "languages": [
