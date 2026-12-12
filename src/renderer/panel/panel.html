@@ -121,6 +121,14 @@
             <input type="checkbox" id="taskbarBadge">
             <span data-i18n="set_taskbar_badge">Afficher le % sur la barre des tâches (badge natif)</span>
           </label>
+          <div class="row">
+            <label for="taskbarProgress" data-i18n="set_taskbar_progress_label">Barre sous l'icône (Windows)</label>
+            <select id="taskbarProgress">
+              <option value="none" data-i18n="set_taskbar_progress_none">Aucune</option>
+              <option value="month" data-i18n="set_taskbar_progress_month">Avancement du mois</option>
+              <option value="projection" data-i18n="set_taskbar_progress_projection">Projection du quota (fin de mois)</option>
+            </select>
+          </div>
           <label class="checkbox-row">
             <input type="checkbox" id="alertsEnabled">
             <span data-i18n="set_alerts_enabled">Activer les notifications</span>

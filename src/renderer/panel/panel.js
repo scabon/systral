@@ -37,6 +37,7 @@ const alertPctInput = $("alertPct");
 const notifyOnResetEl = $("notifyOnReset");
 const autostartEl = $("autostart");
 const taskbarBadgeEl = $("taskbarBadge");
+const taskbarProgressEl = $("taskbarProgress");
 const accConnEl = $("acc-conn");
 const btnConnect = $("btn-connect");
 const authStatusEl = $("auth-status");
@@ -239,6 +240,7 @@ function render(state) {
   notifyOnResetEl.checked = s.notifyOnReset !== false;
   autostartEl.checked = s.autostart === true;
   taskbarBadgeEl.checked = s.taskbarBadge === true;
+  taskbarProgressEl.value = s.taskbarProgress ?? "projection";
 }
 
 async function load() {
@@ -293,6 +295,9 @@ autostartEl.addEventListener("change", () =>
 );
 taskbarBadgeEl.addEventListener("change", () =>
   saveSettings({ taskbarBadge: taskbarBadgeEl.checked })
+);
+taskbarProgressEl.addEventListener("change", () =>
+  saveSettings({ taskbarProgress: taskbarProgressEl.value })
 );
 
 // Statut de connexion affiché 60 s puis effacé (les messages permanents

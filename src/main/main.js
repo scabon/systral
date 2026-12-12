@@ -78,6 +78,7 @@ const badgeCore = require("../shared/badge-core.js");
 const { createStore } = require("./store.js");
 const budget = require("./budget.js");
 const winBadge = require("./winbadge.js");
+const taskbar = require("./taskbar.js");
 const auth = require("./auth.js");
 const { createWindows } = require("./windows.js");
 const { registerIpc } = require("./ipc.js");
@@ -143,6 +144,7 @@ async function getState() {
       notifyOnReset: settings.notifyOnReset !== false,
       autostart: settings.autostart === true,
       taskbarBadge: settings.taskbarBadge !== false,
+      taskbarProgress: settings.taskbarProgress ?? "projection",
     },
     account: {
       accountBudget: st.accountBudget ?? null,
@@ -224,6 +226,19 @@ async function updateBadge() {
       // setBadgeCount non supporté (ex. Linux sans Unity) : ignoré
     }
   }
+
+  // Barre de progression sous l'icône taskbar (Windows uniquement, MSIX ou
+  // non) : "month" = avancement du mois, "projection" = conso projetée à la
+  // fin du mois, cappée à 100 % et passée en rouge au-delà. Indépendante du
+  // badge : elle ne requiert pas l'identité de package.
+  const prog = badgeCore.taskbarProgressFor(
+    settings.taskbarProgress ?? "projection",
+    showBadge ? state.pct : null,
+    new Date()
+  );
+  const pr = taskbar.applyTaskbarProgress(ctx.windows.panel, prog);
+  if (!pr.ok) console.error("[systral] taskbar progress:", pr.error);
+
   ctx.windows.broadcast("badge:changed", state);
 }
 
