@@ -8,6 +8,16 @@
 const SystralChangelogData = [
   {
     h: {
+      fr: "v1.3.1 — badge numérique natif de la barre des tâches en build MSIX (Windows 11)",
+      en: "v1.3.1 — native numeric taskbar badge in MSIX builds (Windows 11)",
+    },
+    p: {
+      fr: "En build packagé (MSIX), le % du quota est posé comme <b>badge numérique natif</b> sur le bouton de la barre des tâches (pastille rendue par Windows, comme Teams) via un petit addon natif C++/WinRT qui appelle <code>BadgeUpdateManager</code> <b>dans le process de l'app</b> — Windows n'accorde ce badge qu'aux apps packagées. Auparavant, <code>app.setBadgeCount</code> n'était sur Windows qu'un overlay 16x16, ignoré par le shell Windows 11 (petites icônes forcées) : aucun badge n'apparaissait. Hors MSIX (NSIS/dev) et sur macOS/Linux, le comportement est inchangé (overlay / dock). Le fond des tuiles appx repasse en <b>transparent</b>, et des variantes <code>Square44x44Logo.targetsize-*_altform-unplated.png</code> sont embarquées (indexées dans <code>resources.pri</code>) : sans elles, Windows 11 plaque l'icône de la barre des tâches sur la couleur d'accent du système (carré bleu) — avec, l'icône est rendue telle quelle, transparente et ronde.",
+      en: "In packaged (MSIX) builds, the quota % is set as a <b>native numeric badge</b> on the taskbar button (shell-rendered badge, like Teams) via a small C++/WinRT native addon that calls <code>BadgeUpdateManager</code> <b>in the app's own process</b> — Windows only grants this badge to packaged apps. Previously, <code>app.setBadgeCount</code> on Windows was just a 16x16 overlay, ignored by the Windows 11 shell (forced small icons), so no badge showed. Outside MSIX (NSIS/dev) and on macOS/Linux, behavior is unchanged (overlay / dock). The appx tile background is back to <b>transparent</b>, and <code>Square44x44Logo.targetsize-*_altform-unplated.png</code> variants are shipped (indexed in <code>resources.pri</code>): without them, Windows 11 plates the taskbar icon on the system accent color (blue square) — with them, the icon renders as-is, transparent and round.",
+    },
+  },
+  {
+    h: {
       fr: "v1.3.0 — connexion par browser sign-in (clé API), comme monstral",
       en: "v1.3.0 — browser sign-in (API key), aligned with monstral",
     },

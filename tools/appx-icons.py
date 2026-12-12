@@ -13,7 +13,21 @@ Usage:
 
 Output (build/appx/):
     StoreLogo.png (50x50), Square44x44Logo.png, Square150x150Logo.png,
-    Wide310x150Logo.png + .scale-XXX variants (HiDPI taskbar via resources.pri).
+    Wide310x150Logo.png, plus Square44x44Logo.targetsize-*.png and
+    Square44x44Logo.targetsize-*_altform-unplated.png.
+
+Why the targetsize/unplated variants: electron-builder maps every file of
+build/appx/ to assets\<name> in the package and runs makepri (resources.pri)
+when a ".targetsize-"/".scale-" file is present. Windows 11 resolves the
+taskbar/Start "app list" icon from these qualifier files — and ONLY the
+"_altform-unplated" ones are rendered WITHOUT the backplate in the manifest
+BackgroundColor. Without them the taskbar icon sits on a plate of the accent
+color (BackgroundColor="transparent" -> accent blue) and looks smaller than
+other apps (learn.microsoft.com/windows/apps/design/style/iconography/
+app-icon-construction, "If you do not include the targetsize-*-altform-
+unplated assets ... undesirable backplate behind the icon on Taskbar and
+Start"). Seen live 2026-12-04 on the v1.3.1 test appx: black square with
+BackgroundColor="#14141c", blue square with "transparent".
 """
 
 import os
@@ -24,10 +38,20 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO, "assets", "icon-source.png")
 OUT_DIR = os.path.join(REPO, "build", "appx")
 
-SCALES = [100]  # 2026-12-03: ne PAS remettre de variantes .scale-XXX — leur présence
-# déclenche makepri (resources.pri) via electron-builder, et makepri plante
-# (0xC0000005) quand le cache winCodeSign fraîchement extrait est scanné par
-# Defender au chargement. Windows upscale alors les PNG de base (44/150/50).
+SCALES = [100]  # pas de variantes .scale-XXX (elles ne serviraient que les tuiles
+# Start, déjà couvertes par l'upscale des PNG de base).
+# Les variantes .targetsize-* ci-dessous déclenchent makepri (resources.pri) via
+# electron-builder — c'est VOLONTAIRE : c'est resources.pri qui indexe les
+# qualifiers (targetsize/altform-unplated) pour le shell.
+# Piège 2026-12-04 : le makepri.exe livré par winCodeSign 2.6.0 (SDK de juin 2019)
+# plante en 0xC0000005 sur Windows 11 26300, même avec 4 assets de base (ce n'est
+# PAS Defender). Fix : remplacer %LOCALAPPDATA%\electron-builder\Cache\winCodeSign-2.6.0\
+# winCodeSign-2.6.0-*\windows-10\x64\makepri.exe par celui du SDK 10.0.28000.0
+# (C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\makepri.exe).
+
+# Tailles "app list" de la doc Microsoft (taskbar/Start/search à tous les facteurs
+# d'échelle 100-400 %) : 16,20,24,30,32,36,40,48,60,64,72,80,96,256.
+TARGETSIZES = [16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256]
 
 
 def load_cropped():
@@ -53,6 +77,19 @@ def square(name, base, scales):
         im.save(os.path.join(OUT_DIR, "%s%s.png" % (name, suffix)))
 
 
+def targetsize44():
+    # Assets "app list" (taskbar/Start/search). Les variantes
+    # *_altform-unplated sont celles que Windows 11 affiche SANS plaque de
+    # la BackgroundColor du manifeste dans la barre des tâches — c'est le fix
+    # du fond bleu (accent) / noir derrière l'icône. Même image pour la
+    # variante "plated" (consumée là où le shell plate de toute façon).
+    src = load_cropped()
+    for g in TARGETSIZES:
+        im = src.resize((g, g), Image.LANCZOS)
+        im.save(os.path.join(OUT_DIR, "Square44x44Logo.targetsize-%d.png" % g))
+        im.save(os.path.join(OUT_DIR, "Square44x44Logo.targetsize-%d_altform-unplated.png" % g))
+
+
 def wide():
     # Wide310x150Logo: icon centered on a 310x150 transparent canvas
     src = load_cropped()
@@ -72,6 +109,7 @@ def main():
     square("StoreLogo", 50, SCALES)
     square("Square44x44Logo", 44, SCALES)
     square("Square150x150Logo", 150, SCALES)
+    targetsize44()
     wide()
     print("appx assets in", OUT_DIR)
     for f in sorted(os.listdir(OUT_DIR)):

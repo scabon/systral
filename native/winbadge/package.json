@@ -1,0 +1,11 @@
+{
+  "name": "winbadge-native",
+  "version": "1.0.0",
+  "description": "Badge numérique natif Windows (BadgeUpdateManager, C++/WinRT) appelé in-process — uniquement utilisable dans un process packagé MSIX.",
+  "main": "index.js",
+  "gypfile": true,
+  "scripts": {
+    "install": "node-gyp rebuild"
+  },
+  "license": "MIT"
+}

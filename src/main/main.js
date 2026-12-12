@@ -1,6 +1,7 @@
 // Systral - process main Electron.
 // App fenêtre multiplateforme : fenêtre panneau (conso/réglages) ouverte au
-// démarrage + badge natif de la barre des tâches (Windows : nombre via
+// démarrage + badge natif de la barre des tâches (Windows packagé MSIX :
+// badge numérique WinRT via BadgeUpdateManager, voir winbadge.js ; sinon
 // app.setBadgeCount ; macOS : texte sur le dock). Plus de systray.
 // BYOK : la clé API ne sort jamais de la machine ; elle est stockée chiffrée
 // (safeStorage) dans le store JSON (userData, droits 600) — obtenue par browser
@@ -23,7 +24,10 @@ let aumid = "com.cabon14.systral";
 // Détection "packagé" fiable en dev register aussi : AppxManifest.xml à la
 // racine du package (app.isPackaged ne voit que WindowsApps\...).
 const pkgRoot = path.join(process.resourcesPath, "..", "..");
-if (fs.existsSync(path.join(pkgRoot, "AppxManifest.xml"))) {
+// Packagé MSIX/APPX (install Store ou dev register) : seul cas où Windows
+// accorde le badge numérique WinRT (BadgeUpdateManager) — voir winbadge.js.
+const packagedApp = fs.existsSync(path.join(pkgRoot, "AppxManifest.xml"));
+if (packagedApp) {
   const m = process.execPath.match(/WindowsApps[\\/]+([^\\/]+)/i);
   if (m) {
     aumid = m[1]; // install Store : C:\Program Files\WindowsApps\<PFN>\...
@@ -73,6 +77,7 @@ const I18N = require("../shared/i18n.js");
 const badgeCore = require("../shared/badge-core.js");
 const { createStore } = require("./store.js");
 const budget = require("./budget.js");
+const winBadge = require("./winbadge.js");
 const auth = require("./auth.js");
 const { createWindows } = require("./windows.js");
 const { registerIpc } = require("./ipc.js");
@@ -194,12 +199,24 @@ async function updateBadge() {
     n.show();
   }
 
-  // Badge natif : macOS -> texte « 42 % » sur l'icône du dock ; Windows ->
-  // nombre sur le bouton de la fenêtre dans la barre des tâches (mécanisme
-  // « X notifications » de Teams/Outlook : lisible jusqu'à 99, « 99+ » après).
+  // Badge natif :
+  // - macOS : texte « 42 % » sur l'icône du dock (app.dock.setBadge) ;
+  // - Windows PACKAGÉ (MSIX) : badge numérique de la barre des tâches via
+  //   l'API WinRT BadgeUpdateManager (winbadge.js). app.setBadgeCount n'y est
+  //   qu'un overlay 16x16 (ITaskbarList3::SetOverlayIcon), ignoré par le shell
+  //   Windows 11 (petites icônes forcées) — d'où aucun badge visible sinon ;
+  // - Windows unpackagé / Linux : app.setBadgeCount (overlay, visible seulement
+  //   en grandes icônes ex. Windows 10 ; Linux Unity), ignoré ailleurs.
   const showBadge = settings.taskbarBadge !== false && state.pct != null;
   if (process.platform === "darwin" && app.dock) {
     app.dock.setBadge(showBadge ? `${state.pct}%` : "");
+  } else if (process.platform === "win32" && packagedApp) {
+    const r = winBadge.setBadge({
+      pct: showBadge ? state.pct : null,
+      platform: process.platform,
+      packaged: packagedApp,
+    });
+    if (!r.ok) console.error("[systral] badge WinRT:", r.error);
   } else {
     try {
       app.setBadgeCount(showBadge ? state.pct : 0);
