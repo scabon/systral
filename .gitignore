@@ -7,3 +7,5 @@ Thumbs.db
 .scratchpad/
 __pycache__/
 *.pyc
+dist-test/
+dist-test-config.json
