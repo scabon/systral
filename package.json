@@ -30,6 +30,7 @@
   "build": {
     "appId": "com.cabon14.systral",
     "productName": "Systral",
+    "npmRebuild": false,
     "directories": {
       "output": "dist",
       "buildResources": "build"
