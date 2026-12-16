@@ -11,9 +11,9 @@
     <div class="brand" data-i18n="appName">Systral</div>
     <span id="version" class="version"></span>
     <div class="spacer"></div>
-    <button id="btn-chat" class="icon-btn" data-i18n-title="menu_openChat" title="Ouvrir le chat">&#128172;</button>
-    <button id="btn-menu" title="Menu">&#8942;</button>
-    <nav id="menu" class="menu hidden">
+    <button id="btn-chat" class="icon-btn" data-i18n-title="menu_openChat" data-i18n-aria="menu_openChat" title="Ouvrir le chat" aria-label="Ouvrir le chat"><span aria-hidden="true">&#128172;</span></button>
+    <button id="btn-menu" data-i18n-title="menu_label" data-i18n-aria="menu_label" title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu"><span aria-hidden="true">&#8942;</span></button>
+    <nav id="menu" class="menu hidden" role="menu" aria-labelledby="btn-menu">
       <button id="btn-menu-refresh" role="menuitem">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89"></path><path d="M13.8 1.6v3.1h-3.1"></path></svg>
         <span data-i18n="menu_refresh">Actualiser la conso</span>
@@ -46,26 +46,27 @@
       <section class="card">
         <div class="conso-head">
           <span id="conso-label" data-i18n="conso_title">Consommation</span>
-          <span id="conso-pct" class="pct"></span>
+          <span id="conso-pct" class="pct" aria-live="polite"></span>
         </div>
         <div class="bar"><div id="bar-fill" class="fill"></div></div>
         <div id="conso-detail" class="detail"></div>
         <div class="conso-foot">
           <span id="conso-source" class="note"></span>
-          <button id="btn-refresh" class="icon-btn" data-i18n-title="menu_refresh" title="Actualiser la conso">&#8635;</button>
+          <button id="btn-refresh" class="icon-btn" data-i18n-title="menu_refresh" data-i18n-aria="menu_refresh" title="Actualiser la conso" aria-label="Actualiser la conso"><span aria-hidden="true">&#8635;</span></button>
         </div>
 
         <div class="sep"></div>
 
         <div class="kv" id="account-row"><span data-i18n="account_label">Compte Mistral</span><strong id="acc-conn">—</strong></div>
         <div class="row account-actions">
-          <span id="auth-status" class="note"></span>
+          <span id="auth-status" class="note" role="status"></span>
           <button id="btn-connect" class="mini" data-i18n="account_connect">Se connecter</button>
         </div>
         <div class="kv hidden" id="plan-row"><span data-i18n="plan_label">Type de plan</span><strong id="acc-plan">—</strong></div>
         <div class="kv"><span data-i18n="reset_label">Réinitialisation</span><strong id="acc-reset">—</strong></div>
         <div id="acc-reset-in" class="note right hidden"></div>
-        <div id="acc-error" class="error hidden"></div>
+        <div id="acc-mem-only" class="note hidden" data-i18n="auth_memory_only">Clé gardée en mémoire seulement.</div>
+        <div id="acc-error" class="error hidden" role="status"></div>
 
         <div id="projection" class="hidden">
           <div class="sep"></div>
@@ -92,7 +93,7 @@
 
     <div id="view-settings" class="hidden">
       <div class="back-row">
-        <button id="btn-back" class="icon-btn btn-back" data-i18n-title="back" title="Retour">&#8592;</button>
+        <button id="btn-back" class="icon-btn btn-back" data-i18n-title="back" data-i18n-aria="back" title="Retour" aria-label="Retour"><span aria-hidden="true">&#8592;</span></button>
         <h2 data-i18n="set_title">Réglages</h2>
       </div>
       <section class="settings">
@@ -147,7 +148,7 @@
 
     <div id="view-help" class="hidden">
       <div class="back-row">
-        <button id="btn-back-help" class="icon-btn btn-back" data-i18n-title="back" title="Retour">&#8592;</button>
+        <button id="btn-back-help" class="icon-btn btn-back" data-i18n-title="back" data-i18n-aria="back" title="Retour" aria-label="Retour"><span aria-hidden="true">&#8592;</span></button>
         <h2 data-i18n="menu_help">Aide</h2>
       </div>
       <section class="doc" id="helpContent"></section>
@@ -155,7 +156,7 @@
 
     <div id="view-changelog" class="hidden">
       <div class="back-row">
-        <button id="btn-back-changelog" class="icon-btn btn-back" data-i18n-title="back" title="Retour">&#8592;</button>
+        <button id="btn-back-changelog" class="icon-btn btn-back" data-i18n-title="back" data-i18n-aria="back" title="Retour" aria-label="Retour"><span aria-hidden="true">&#8592;</span></button>
         <h2 data-i18n="menu_changelog">Changelog</h2>
       </div>
       <section class="doc" id="changelogContent"></section>
@@ -163,7 +164,7 @@
 
     <div id="view-about" class="hidden">
       <div class="back-row">
-        <button id="btn-back-about" class="icon-btn btn-back" data-i18n-title="back" title="Retour">&#8592;</button>
+        <button id="btn-back-about" class="icon-btn btn-back" data-i18n-title="back" data-i18n-aria="back" title="Retour" aria-label="Retour"><span aria-hidden="true">&#8592;</span></button>
         <h2 data-i18n="menu_about">À propos</h2>
       </div>
       <section class="doc about" id="aboutContent"></section>
@@ -171,6 +172,7 @@
   </main>
 
   <script src="../../shared/i18n.js"></script>
+  <script src="../../shared/badge-core.js"></script>
   <script src="../../shared/changelog.js"></script>
   <script src="panel.js"></script>
 

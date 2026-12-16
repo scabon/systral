@@ -29,6 +29,12 @@ function round2(n) {
   return Math.round(n * 100) / 100;
 }
 
+// Niveau (ok/warn/danger) : la fenêtre colore le TEXTE via des variables CSS
+// contrastées par thème ; la couleur hexa ne sert qu'aux barres.
+function badgeLevel(pct, settings) {
+  return pct >= settings.dangerPct ? "danger" : pct >= settings.warnPct ? "warn" : "ok";
+}
+
 function badgeColor(pct, settings) {
   return pct >= settings.dangerPct
     ? "#b3261e" // rouge
@@ -45,7 +51,6 @@ function pickBudgetRecord(accountBudget, now = Date.now(), ttlMs = BUDGET_TTL_MS
       return {
         ...accountBudget.vibe,
         total: accountBudget.vibe.initial_budget,
-        label: "plan Vibe",
         labelKey: "badge_plan_vibe",
         fetchedAt: accountBudget.fetchedAt,
         source: accountBudget.source,
@@ -55,7 +60,6 @@ function pickBudgetRecord(accountBudget, now = Date.now(), ttlMs = BUDGET_TTL_MS
       return {
         ...accountBudget.api,
         total: accountBudget.api.initial_budget,
-        label: "allocation API",
         labelKey: "badge_allocation",
         fetchedAt: accountBudget.fetchedAt,
         source: accountBudget.source,
@@ -81,10 +85,10 @@ function computeBadgeState({ settings, accountBudget, now = Date.now() }) {
   return {
     mode: "account",
     source: record.source ?? null,
-    label: record.label,
     labelKey: record.labelKey,
     pct,
     color: badgeColor(pct, s),
+    level: badgeLevel(pct, s),
     spent,
     total: record.total != null ? round2(record.total) : null,
     currency: record.currency ?? "EUR",
@@ -109,56 +113,122 @@ function checkAlert(state, settings, alertState, now = Date.now()) {
   return { notify: false, alertState };
 }
 
-// Décide si une notification de reset de période doit partir (une seule
-// fois par période, et jamais au premier démarrage : pas de période
-// précédente connue). Sans resetAt connu (pas de source compte), rien.
+// ---------- notification de reset de période ----------
+// Porté de Netstral (v1.0.2) : la notif « quota réinitialisé » ne part que
+// quand la période de facturation AVANCE (resetAt strictement postérieur à
+// la dernière période connue). Une oscillation de lecture (source vibe vs
+// api, valeur qui revient en arrière, format différent de la même date) ne
+// doit jamais notifier.
+//
+// parseResetTs n'accepte qu'une date ISO (string) ou un timestamp unix (s/ms)
+// dans une plage crédible : Date.parse(0) vaut ~an 2000, d'où la borne
+// explicite (aucune date avant 2020 n'est un reset crédible).
+const MIN_RESET_TS = Date.parse("2020-01-01T00:00:00Z");
+
+function parseResetTs(raw) {
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    if (raw >= 1e12 && raw < 4e12) return raw; // timestamp ms
+    if (raw >= 1e9 && raw < 4e9) return raw * 1000; // timestamp s
+    return NaN;
+  }
+  if (typeof raw !== "string") return NaN;
+  const ts = Date.parse(raw);
+  return Number.isFinite(ts) && ts >= MIN_RESET_TS ? ts : NaN;
+}
+
+// Décide si une notification de reset doit partir. Jamais au premier
+// démarrage (pas de période précédente connue). Lecture dégénérée (null, 0,
+// date illisible) : ignorée SANS toucher resetNotif.
+// Renvoie { notify, resetNotif } — resetNotif à persister tel quel.
 function checkReset(state, settings, resetNotif, now = Date.now()) {
   const s = { ...DEFAULT_SETTINGS, ...(settings ?? {}) };
-  if (s.notifyOnReset === false || state.resetAt == null) return { notify: false, resetNotif };
-  const periodKey = state.resetAt;
+  if (s.notifyOnReset === false) return { notify: false, resetNotif };
+  const ts = parseResetTs(state.resetAt);
+  if (!Number.isFinite(ts)) return { notify: false, resetNotif };
+  const periodKey = new Date(ts).toISOString();
   const last = resetNotif?.period ?? null;
   if (last === periodKey) return { notify: false, resetNotif };
-  const notify = last != null;
+  const lastEnd = parseResetTs(last);
+  const lastKnown = Number.isFinite(lastEnd) ? lastEnd : null;
+  // même période sous un autre format, ou période qui recule : rien
+  if (lastKnown != null && ts <= lastKnown) return { notify: false, resetNotif };
+  // premier démarrage ou clé héritée illisible : on enregistre sans notifier
+  const notify = last != null && lastKnown != null;
   return { notify, resetNotif: { period: periodKey, at: now } };
+}
+
+// ---------- période de facturation, projection ----------
+// Même calcul pour la barre sous l'icône taskbar (main) et la projection de
+// la fenêtre (renderer, qui charge ce fichier) : la période se termine à
+// resetAt (un mois après son début) ; sans resetAt crédible et futur, mois
+// calendaire UTC. Avant v1.3.2 la barre taskbar utilisait le mois calendaire
+// local, d'où des chiffres différents de la fenêtre pour un reset le 14.
+
+const DAY_MS = 86400000;
+// En dessous, la projection extrapole 1-2 jours de conso (5 % le 1er jour
+// -> ~150 %) : on ne l'affiche pas.
+const MIN_PROJECTION_DAYS = 3;
+
+function periodProgress(resetAt, now = Date.now()) {
+  const nowTs = typeof now === "number" ? now : now.getTime();
+  const resetTs = parseResetTs(resetAt);
+  let start, end;
+  if (Number.isFinite(resetTs) && resetTs > nowTs) {
+    const prev = new Date(resetTs);
+    prev.setUTCMonth(prev.getUTCMonth() - 1);
+    start = prev.getTime();
+    end = resetTs;
+  } else {
+    const d = new Date(nowTs);
+    start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+    end = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+  }
+  const periodDays = Math.round((end - start) / DAY_MS);
+  const daysLeft = Math.min(periodDays, Math.max(0, Math.ceil((end - nowTs) / DAY_MS)));
+  const daysElapsed = Math.max(1, periodDays - daysLeft);
+  return { periodDays, daysLeft, daysElapsed, fraction: Math.min(1, daysElapsed / periodDays) };
+}
+
+// % de quota projeté à la fin de la période (peut dépasser 100), ou null
+// (pas de %, ou trop tôt dans la période).
+function projectionPct(pct, resetAt, now = Date.now()) {
+  if (pct == null || !Number.isFinite(Number(pct))) return null;
+  const p = periodProgress(resetAt, now);
+  if (p.daysElapsed < MIN_PROJECTION_DAYS) return null;
+  return Number(pct) / p.fraction;
+}
+
+// Projection détaillée pour la fenêtre : rythme (%/jour), % estimé en fin de
+// période, jours avant 100 % ; tooEarly = pas assez de recul pour extrapoler.
+function projectionDetails(pct, resetAt, now = Date.now()) {
+  if (pct == null || !Number.isFinite(Number(pct))) return null;
+  const { periodDays, daysLeft, daysElapsed } = periodProgress(resetAt, now);
+  const rate = pct / daysElapsed; // % par jour
+  return {
+    rate,
+    endPct: rate * periodDays,
+    daysTo100: pct > 0 ? (100 - pct) / rate : Infinity,
+    daysLeft,
+    periodDays,
+    daysElapsed,
+    tooEarly: daysElapsed < MIN_PROJECTION_DAYS,
+  };
 }
 
 // ---------- barre de progression sous l'icône taskbar (Windows) ----------
 // ITaskbarList3::SetProgressValue, exposé par Electron via win.setProgressBar.
 // Contrairement au badge WinRT, PAS besoin d'identité de package : la barre
 // fonctionne en build MSIX comme en NSIS/dev. Windows uniquement.
-// "month" = avancement du mois en cours ; "projection" = % de quota projeté
-// à la fin du mois (pct / fraction du mois écoulée — peut dépasser 100 %).
-
-function daysInMonth(year, monthIndex0) {
-  return new Date(year, monthIndex0 + 1, 0).getDate();
-}
-
-// Fraction du mois en cours écoulée, 0..1 (le jour J compte J/daysInMonth).
-function monthElapsedFraction(now = new Date()) {
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  const dim = daysInMonth(y, m);
-  return Math.min(1, now.getDate() / dim);
-}
-
-// % de quota consommé projeté à la fin du mois (peut dépasser 100).
-function monthProjectionPct(pct, now = new Date()) {
-  if (pct == null || !Number.isFinite(Number(pct))) return null;
-  const f = monthElapsedFraction(now);
-  if (f <= 0) return null;
-  return Number(pct) / f;
-}
-
-// Traduit le réglage en appel setProgressBar :
-// { value: 0..1, mode: "normal"|"error", rawPct? } ou { value: -1 } pour masquer.
-// value cappée à 1 (100 %) ; au-delà, mode "error" (barre rouge) pour signaler
-// le dépassement projeté.
-function taskbarProgressFor(setting, pct, now = new Date()) {
+// "month" = avancement de la période ; "projection" = % de quota projeté à
+// la fin de la période (peut dépasser 100 %).
+// Renvoie { value: 0..1, mode: "normal"|"error", rawPct? } ou { value: -1 }
+// pour masquer. value cappée à 1 ; au-delà, mode "error" (barre rouge).
+function taskbarProgressFor(setting, pct, resetAt = null, now = Date.now()) {
   if (setting === "month") {
-    return { value: monthElapsedFraction(now), mode: "normal" };
+    return { value: periodProgress(resetAt, now).fraction, mode: "normal" };
   }
   if (setting === "projection") {
-    const proj = monthProjectionPct(pct, now);
+    const proj = projectionPct(pct, resetAt, now);
     if (proj == null) return { value: -1 };
     return {
       value: Math.min(1, Math.max(0, proj / 100)),
@@ -174,13 +244,17 @@ const SystralBadgeCoreApi = {
   DEFAULT_SETTINGS,
   round2,
   badgeColor,
+  badgeLevel,
   pickBudgetRecord,
   computeBadgeState,
   checkAlert,
   checkReset,
-  daysInMonth,
-  monthElapsedFraction,
-  monthProjectionPct,
+  parseResetTs,
+  DAY_MS,
+  MIN_PROJECTION_DAYS,
+  periodProgress,
+  projectionPct,
+  projectionDetails,
   taskbarProgressFor,
 };
 if (typeof module !== "undefined" && module.exports) module.exports = SystralBadgeCoreApi;

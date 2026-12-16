@@ -2,6 +2,35 @@
 
 const { ipcMain, shell } = require("electron");
 
+const { DEFAULT_SETTINGS } = require("../shared/badge-core.js");
+
+// Réglages acceptés depuis le renderer : uniquement les clés connues, avec
+// le type (et pour les choix, la valeur) attendus. Le renderer est sandboxé,
+// mais le store ne doit jamais recevoir n'importe quoi.
+const SETTING_CHOICES = {
+  lang: ["system", "fr", "en"],
+  theme: ["system", "light", "dark"],
+  taskbarProgress: ["none", "month", "projection"],
+};
+const PCT_KEYS = ["warnPct", "dangerPct", "alertPct"];
+
+function sanitizeSettingsPatch(patch) {
+  const out = {};
+  if (!patch || typeof patch !== "object") return out;
+  for (const [k, v] of Object.entries(patch)) {
+    if (!(k in DEFAULT_SETTINGS)) continue;
+    if (SETTING_CHOICES[k]) {
+      if (SETTING_CHOICES[k].includes(v)) out[k] = v;
+    } else if (PCT_KEYS.includes(k)) {
+      const n = Number(v);
+      if (Number.isFinite(n)) out[k] = Math.min(100, Math.max(1, Math.round(n)));
+    } else if (typeof DEFAULT_SETTINGS[k] === "boolean") {
+      if (typeof v === "boolean") out[k] = v;
+    }
+  }
+  return out;
+}
+
 function registerIpc(ctx) {
   ipcMain.handle("state:get", () => ctx.getState());
 
@@ -66,15 +95,17 @@ function registerIpc(ctx) {
   });
 
   ipcMain.handle("settings:save", async (_e, patch) => {
+    const clean = sanitizeSettingsPatch(patch);
+    if (!Object.keys(clean).length) return { ok: false, error: "bad-settings" };
     const { settings: prev = {} } = await ctx.store.get("settings");
-    const next = { ...prev, ...patch };
+    const next = { ...prev, ...clean };
     await ctx.store.set({ settings: next });
     await ctx.applySettingsSideEffects(next);
     return { ok: true };
   });
 
   ipcMain.handle("app:openExternal", (_e, url) => {
-    if (typeof url === "string" && /^https?:\/\//.test(url)) {
+    if (typeof url === "string" && /^(https?:\/\/|mailto:)/.test(url)) {
       shell.openExternal(url);
       return { ok: true };
     }
@@ -91,4 +122,4 @@ function registerIpc(ctx) {
   ipcMain.handle("app:quit", () => ctx.quit());
 }
 
-module.exports = { registerIpc };
+module.exports = { registerIpc, sanitizeSettingsPatch };

@@ -47,10 +47,18 @@ function makeFakeWindow() {
       },
       send: (ch, payload) => sends.push([ch, payload]),
       isDestroyed: () => false,
+      setWindowOpenHandler: (fn) => {
+        nav.openHandler = fn;
+      },
+      on: (ev, cb) => {
+        nav[ev] = cb;
+      },
     },
   };
 }
 
+const nav = {}; // handlers de navigation posés par windows.js
+const opened = []; // URLs envoyées à shell.openExternal
 const fakeWin = makeFakeWindow();
 class FakeBrowserWindow {
   constructor() {
@@ -61,7 +69,10 @@ class FakeBrowserWindow {
 const origLoad = Module._load;
 Module._load = function (request, ...rest) {
   if (request === "electron") {
-    return { BrowserWindow: FakeBrowserWindow };
+    return {
+      BrowserWindow: FakeBrowserWindow,
+      shell: { openExternal: async (u) => opened.push(u) },
+    };
   }
   return origLoad.call(this, request, ...rest);
 };
@@ -103,6 +114,15 @@ windows.resizePanel(99999);
 check("resizePanel clamp max 680", fakeWin.sizes.at(-1)[1] === 680, JSON.stringify(fakeWin.sizes.at(-1)));
 windows.resizePanel("nope");
 check("resizePanel ignore un non-nombre", fakeWin.sizes.at(-1)[1] === 680, JSON.stringify(fakeWin.sizes.at(-1)));
+
+// 6) garde-fous de navigation : la fenêtre n'affiche que panel.html
+const deny = nav.openHandler?.({ url: "https://example.com/x" });
+check("window.open -> deny + navigateur par défaut", deny?.action === "deny" && opened.at(-1) === "https://example.com/x");
+nav.openHandler?.({ url: "file:///C:/Windows/win.ini" });
+check("window.open file:// -> rien d'ouvert", opened.at(-1) === "https://example.com/x");
+let prevented = false;
+nav["will-navigate"]?.({ preventDefault: () => (prevented = true) }, "mailto:support@cabon14.com");
+check("will-navigate bloqué, mailto -> client mail", prevented && opened.at(-1) === "mailto:support@cabon14.com");
 
 console.log(failures ? "FAIL" : "PASS");
 process.exit(failures ? 1 : 0);

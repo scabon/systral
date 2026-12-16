@@ -14,7 +14,7 @@
 const path = require("node:path");
 const os = require("node:os");
 const fs = require("node:fs");
-const { app, Menu, Notification, nativeTheme, shell } = require("electron");
+const { app, Menu, Notification, nativeTheme, powerMonitor, shell } = require("electron");
 
 // AppUserModelID fixe (domaine possédé) : groupement propre du bouton dans la
 // barre des tâches Windows, même en dev. En mode PACKAGÉ (appx Store), le bouton
@@ -134,6 +134,9 @@ async function getState() {
     lang: resolveLangFor(settings),
     badge,
     accountConnected: await auth.isConnected().catch(() => false),
+    // pas de trousseau système (Linux sans keyring) : clé gardée en mémoire
+    // seulement, jamais écrite en clair -> reconnexion au prochain lancement
+    keyMemoryOnly: auth.isMemoryOnly(),
     settings: {
       warnPct: settings.warnPct,
       dangerPct: settings.dangerPct,
@@ -234,7 +237,7 @@ async function updateBadge() {
   const prog = badgeCore.taskbarProgressFor(
     settings.taskbarProgress ?? "projection",
     showBadge ? state.pct : null,
-    new Date()
+    state.resetAt
   );
   const pr = taskbar.applyTaskbarProgress(ctx.windows.panel, prog);
   if (!pr.ok) console.error("[systral] taskbar progress:", pr.error);
@@ -557,6 +560,15 @@ app.whenReady().then(async () => {
     setInterval(() => {
       refreshBudgetAndBadge().catch((e) => console.error("[systral] refresh périodique:", e));
     }, 30 * 60 * 1000);
+    // Sortie de veille : le setInterval ne rattrape pas le temps passé en
+    // veille, et au-delà du TTL (1 h) le badge se viderait jusqu'au prochain
+    // tick (jusqu'à 30 min). On relit tout de suite (petit délai : le réseau
+    // n'est pas toujours remonté à l'instant du resume).
+    powerMonitor.on("resume", () => {
+      setTimeout(() => {
+        refreshBudgetAndBadge().catch((e) => console.error("[systral] refresh au réveil:", e));
+      }, 5000);
+    });
   }
 
   if (PROBE) {

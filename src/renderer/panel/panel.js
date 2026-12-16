@@ -52,9 +52,22 @@ const btnHelp = $("btn-help");
 const btnChangelog = $("btn-changelog");
 const btnQuit = $("btn-quit");
 const btnAbout = $("btn-about");
+const memOnlyEl = $("acc-mem-only");
 
-const fmtEUR = (n, cur = "EUR") =>
-  `${n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
+// Page des clés API de la console : la clé créée par le sign-in y apparaît.
+const API_KEYS_URL = "https://console.mistral.ai/api-keys";
+
+// Montant dans la langue de l'app (« 12,50 € » en fr, « €12.50 » en en).
+const fmtEUR = (n, cur = "EUR") => {
+  try {
+    return new Intl.NumberFormat(currentLang === "en" ? "en-GB" : "fr-FR", {
+      style: "currency",
+      currency: cur,
+    }).format(n);
+  } catch {
+    return `${n.toFixed(2)} ${cur}`; // devise inconnue d'Intl
+  }
+};
 // Format compact yyyy-MM-dd, composantes UTC (les reset Mistral sont à 00:00:00Z).
 const fmtDate = (iso) => {
   const d = new Date(iso);
@@ -69,33 +82,16 @@ const ilYA = (ts) => {
   return t("ago_hour", { n: Math.round(min / 60) });
 };
 
-const DAY_MS = 86400000;
+// Période de facturation et projection : calcul PARTAGÉ avec la barre
+// taskbar (src/shared/badge-core.js, chargé par panel.html) — la fenêtre et
+// l'icône affichent forcément la même projection. Accès via l'objet (pas de
+// déstructuration) : badge-core.js est un script classique, ses const de
+// premier niveau (DAY_MS…) partagent la portée globale avec ce fichier.
+const BadgeCore = globalThis.SystralBadgeCore;
 
-// Projection à partir du % actuel et de la date de réinitialisation :
-// rythme (%/jour), % estimé en fin de période (peut dépasser 100 %),
-// jours restants avant 100 % à ce rythme. Sans resetAt connu, on prend le
-// mois calendaire UTC comme période.
 function computeProjection(b) {
   if (b?.pct == null) return null;
-  let resetTs = b.resetAt ? Date.parse(b.resetAt) : NaN;
-  let periodDays, daysLeft;
-  if (!Number.isNaN(resetTs)) {
-    const prev = new Date(resetTs);
-    prev.setUTCMonth(prev.getUTCMonth() - 1);
-    periodDays = Math.round((resetTs - prev.getTime()) / DAY_MS);
-    daysLeft = Math.max(0, Math.ceil((resetTs - Date.now()) / DAY_MS));
-  } else {
-    const now = new Date();
-    const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
-    const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
-    periodDays = Math.round((end - start) / DAY_MS);
-    daysLeft = Math.max(0, Math.ceil((end - now.getTime()) / DAY_MS));
-  }
-  const daysElapsed = Math.max(1, periodDays - daysLeft);
-  const rate = b.pct / daysElapsed; // % par jour
-  const endPct = rate * periodDays;
-  const daysTo100 = b.pct > 0 ? (100 - b.pct) / rate : Infinity;
-  return { rate, endPct, daysTo100, daysLeft, periodDays };
+  return BadgeCore.projectionDetails(b.pct, b.resetAt);
 }
 
 function renderProjection(b) {
@@ -105,6 +101,13 @@ function renderProjection(b) {
     return;
   }
   projEl.classList.remove("hidden");
+  projEl.classList.toggle("early", p.tooEarly);
+  if (p.tooEarly) {
+    projRateEl.textContent = t("proj_too_early", { n: BadgeCore.MIN_PROJECTION_DAYS });
+    proj100El.textContent = "";
+    proj100El.classList.remove("warn");
+    return;
+  }
 
   // Échelle : 100 % minimum, sinon assez pour contenir la projection.
   const scaleMax = Math.max(100, Math.ceil(p.endPct / 10) * 10);
@@ -122,7 +125,7 @@ function renderProjection(b) {
 
   projRateEl.textContent = t("proj_rate", {
     r: p.rate.toFixed(1),
-    e: p.periodDays - p.daysLeft,
+    e: p.daysElapsed,
     p: p.periodDays,
     d: p.daysLeft,
   });
@@ -145,7 +148,7 @@ function render(state) {
   if (b && b.pct != null) {
     consoLabelEl.textContent = `${t("conso_title")} — ${t(b.labelKey)}`;
     consoPctEl.textContent = `${b.pct} %`;
-    consoPctEl.style.color = b.color;
+    consoPctEl.dataset.level = b.level ?? "";
     barFillEl.style.width = `${b.pct}%`;
     barFillEl.style.background = b.color;
     if (b.mode === "account") {
@@ -159,7 +162,7 @@ function render(state) {
   } else {
     consoLabelEl.textContent = t("conso_title");
     consoPctEl.textContent = "—";
-    consoPctEl.style.color = "";
+    consoPctEl.dataset.level = "";
     barFillEl.style.width = "0%";
     barFillEl.style.background = "var(--bar-bg)";
     consoDetailEl.textContent = t("conso_no_budget");
@@ -172,6 +175,7 @@ function render(state) {
   accConnEl.textContent = state.accountConnected ? t("account_connected") : t("account_not_connected");
   accConnEl.dataset.connected = state.accountConnected ? "1" : "0";
   btnConnect.textContent = state.accountConnected ? t("account_disconnect") : t("account_connect");
+  memOnlyEl.classList.toggle("hidden", !(state.accountConnected && state.keyMemoryOnly));
   const plan = acc.subscriptionPlan;
   if (plan?.plan) {
     const label = t(`plan_${plan.plan}`);
@@ -184,7 +188,7 @@ function render(state) {
 
   if (b?.resetAt) {
     accResetEl.textContent = fmtDate(b.resetAt);
-    const days = Math.ceil((Date.parse(b.resetAt) - Date.now()) / DAY_MS);
+    const days = Math.ceil((Date.parse(b.resetAt) - Date.now()) / BadgeCore.DAY_MS);
     accResetInEl.textContent =
       days > 1 ? t("reset_in_days", { n: days }) : days === 1 ? t("reset_tomorrow") : t("reset_today");
     accResetInEl.classList.remove("hidden");
@@ -283,8 +287,16 @@ langSelect.addEventListener("change", async () => {
 alertsEnabledEl.addEventListener("change", () =>
   saveSettings({ alertsEnabled: alertsEnabledEl.checked })
 );
-alertPctInput.addEventListener("input", () => {
-  const v = Math.min(100, Math.max(1, Number(alertPctInput.value) || 90));
+// "change" (validation / perte de focus) et non "input" : en tapant « 50 »,
+// « 5 » était enregistré au passage et pouvait déclencher une notification.
+alertPctInput.addEventListener("change", () => {
+  const n = Number(alertPctInput.value);
+  if (alertPctInput.value === "" || !Number.isFinite(n)) {
+    load(); // champ vidé : on réaffiche la valeur enregistrée
+    return;
+  }
+  const v = Math.min(100, Math.max(1, Math.round(n)));
+  alertPctInput.value = v;
   saveSettings({ alertPct: v });
 });
 notifyOnResetEl.addEventListener("change", () =>
@@ -323,7 +335,19 @@ btnConnect.addEventListener("click", async () => {
   try {
     if (connected) {
       await api.authLogout();
-      flashAuthStatus(t("auth_logged_out"));
+      // La clé API créée à la connexion reste active côté Mistral (pas d'API
+      // de révocation) : on invite à la supprimer, lien vers la console.
+      authStatusEl.replaceChildren();
+      const keysLink = Object.assign(document.createElement("a"), {
+        href: API_KEYS_URL,
+        textContent: "console.mistral.ai",
+      });
+      keysLink.addEventListener("click", (e) => {
+        e.preventDefault();
+        api.openExternal(API_KEYS_URL);
+      });
+      const parts = t("auth_logged_out_key").split("{link}");
+      authStatusEl.append(parts[0], keysLink, parts[1] ?? "");
     } else {
       const r = await api.authLogin();
       if (r.pending && r.signInUrl) {
@@ -357,12 +381,45 @@ btnConnect.addEventListener("click", async () => {
 
 // ---------- Header / menu ----------
 
+const menuItems = () => [...menuEl.querySelectorAll('[role="menuitem"]')];
+
+function openMenu() {
+  menuEl.classList.remove("hidden");
+  btnMenu.setAttribute("aria-expanded", "true");
+  menuItems()[0]?.focus();
+}
+
+function closeMenu(restoreFocus = true) {
+  if (menuEl.classList.contains("hidden")) return;
+  menuEl.classList.add("hidden");
+  btnMenu.setAttribute("aria-expanded", "false");
+  if (restoreFocus) btnMenu.focus();
+}
+
 btnMenu.addEventListener("click", (e) => {
   e.stopPropagation();
-  menuEl.classList.toggle("hidden");
+  if (menuEl.classList.contains("hidden")) openMenu();
+  else closeMenu();
 });
 document.addEventListener("click", (e) => {
-  if (!menuEl.contains(e.target)) menuEl.classList.add("hidden");
+  if (!menuEl.contains(e.target)) closeMenu(false);
+});
+// Clavier : Échap ferme, flèches/Début/Fin naviguent dans le menu.
+menuEl.addEventListener("keydown", (e) => {
+  const items = menuItems();
+  const i = items.indexOf(document.activeElement);
+  const go = (j) => {
+    e.preventDefault();
+    items[(j + items.length) % items.length]?.focus();
+  };
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closeMenu();
+  } else if (e.key === "ArrowDown") go(i + 1);
+  else if (e.key === "ArrowUp") go(i - 1);
+  else if (e.key === "Home") go(0);
+  else if (e.key === "End") go(items.length - 1);
+  else if (e.key === "Tab") closeMenu(false);
 });
 
 // « Ouvrir le chat » = raccourci vers chat.mistral.ai (comme Netstral).
@@ -382,7 +439,7 @@ btnRefresh.addEventListener("click", async () => {
 btnChangelog.addEventListener("click", () => showView("changelog"));
 btnAbout.addEventListener("click", () => showView("about"));
 btnMenuRefresh.addEventListener("click", async () => {
-  menuEl.classList.add("hidden");
+  closeMenu(false);
   btnRefresh.classList.add("spin");
   consoSourceEl.textContent = t("refresh_in_progress");
   try {
@@ -403,14 +460,21 @@ document.querySelectorAll('a[href^="http"]').forEach((a) => {
 });
 
 // Rafraîchit en direct quand le badge/les données/les réglages bougent.
-api.onStoreChanged(() => load());
-api.onBadgeChanged(() => load());
+// Regroupé : un refresh émet store:changed puis badge:changed (et un réglage
+// settings:changed) — un seul load() par rafale au lieu de 2-3.
+let reloadTimer = null;
+const scheduleLoad = () => {
+  clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(load, 50);
+};
+api.onStoreChanged(scheduleLoad);
+api.onBadgeChanged(scheduleLoad);
 api.onAuthChanged((p) => {
   // fin du browser sign-in : si connecté, remplace le message « validez »
   if (p?.connected) flashAuthStatus(t("auth_login_done"));
   load();
 });
-api.onShowView((view) => showView(view));
+api.onShowView((view) => showView(view, { moveFocus: false }));
 btnQuit.addEventListener("click", () => api.quit());
 
 // ---------- Navigation entre les vues ----------
@@ -448,10 +512,17 @@ function maybeResize() {
   });
 }
 
-function showView(name) {
+// moveFocus : navigation interne (menu, bouton retour) -> focus sur le
+// retour de la vue (clavier + lecteur d'écran). Pas quand c'est le main qui
+// demande la vue (ouverture de la fenêtre, jump list) : sinon l'anneau de
+// focus s'afficherait sur ⋮ dès le démarrage.
+function showView(name, { moveFocus = true } = {}) {
   for (const v of VIEWS) $(`view-${v}`).classList.toggle("hidden", v !== name);
-  menuEl.classList.add("hidden");
+  closeMenu(false);
   maybeResize();
+  if (!moveFocus) return;
+  const target = name === "main" ? btnMenu : $(`view-${name}`).querySelector(".btn-back");
+  target?.focus();
 }
 btnSettings.addEventListener("click", () => showView("settings"));
 btnHelp.addEventListener("click", () => showView("help"));

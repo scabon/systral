@@ -8,6 +8,16 @@
 const SystralChangelogData = [
   {
     h: {
+      fr: "v1.3.2 — Projection plus juste, interface plus lisible et accessible",
+      en: "v1.3.2 — More accurate projection, clearer and more accessible UI",
+    },
+    p: {
+      fr: "La barre sous l'icône de la barre des tâches et la fenêtre projettent désormais sur la même période (celle qui se termine à la réinitialisation du quota), sans projection les deux premiers jours. Contrastes renforcés (pourcentage, textes secondaires, liens, bouton <b>Se connecter</b>), focus clavier visible, menu utilisable au clavier (Échap, flèches), boutons icônes nommés pour les lecteurs d'écran, montants au format de la langue choisie. Plus de fausse notification de réinitialisation, conso relue dès la sortie de veille. À la déconnexion, un rappel indique que la clé API reste active sur la console Mistral. Sans trousseau système (Linux), la clé n'est plus jamais écrite en clair : elle reste en mémoire.",
+      en: "The taskbar progress bar and the window now project over the same period (the one ending at the quota reset), with no projection during the first two days. Stronger contrast (percentage, secondary text, links, <b>Sign in</b> button), visible keyboard focus, keyboard-friendly menu (Escape, arrows), named icon buttons for screen readers, amounts in the chosen language format. No more false reset notifications, and usage is re-read right after waking from sleep. On sign-out, a reminder explains that the API key stays active on the Mistral console. Without a system keyring (Linux), the key is never written in clear text anymore: it stays in memory.",
+    },
+  },
+  {
+    h: {
       fr: "v1.3.1 — badge numérique natif de la barre des tâches en build MSIX (Windows 11)",
       en: "v1.3.1 — native numeric taskbar badge in MSIX builds (Windows 11)",
     },

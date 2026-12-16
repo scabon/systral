@@ -70,6 +70,10 @@ const I18N_MESSAGES = {
     proj_100_before: "À ce rythme, 100 % atteints dans ~{n} j (avant la réinitialisation)",
     proj_100_after: "À ce rythme, 100 % atteints dans ~{n} j (après la réinitialisation)",
     proj_100_none: "Aucune conso pour l'instant — 100 % hors de portée à ce rythme.",
+    proj_too_early: "Projection disponible à partir du {n}e jour de la période (trop peu de recul avant).",
+    menu_label: "Menu",
+    auth_logged_out_key: "Déconnecté. La clé API créée à la connexion reste active : supprimez-la si besoin sur {link}.",
+    auth_memory_only: "Aucun trousseau système disponible : la clé API est gardée en mémoire seulement (reconnexion au prochain lancement).",
     notif_title: "Systral — consommation à {pct} %",
     notif_body: "{label} : {pct} % du budget consommé ({amount}).",
     // réglages (dans le panneau)
@@ -99,8 +103,8 @@ const I18N_MESSAGES = {
     set_taskbar_badge: "Afficher le % sur la barre des tâches (badge natif)",
     set_taskbar_progress_label: "Barre sous l'icône (Windows)",
     set_taskbar_progress_none: "Aucune",
-    set_taskbar_progress_month: "Avancement du mois",
-    set_taskbar_progress_projection: "Projection du quota (fin de mois)",
+    set_taskbar_progress_month: "Avancement de la période",
+    set_taskbar_progress_projection: "Projection du quota (fin de période)",
     notif_reset_title: "Systral — quota réinitialisé",
     notif_reset_body: "Nouveau cycle de facturation : la consommation repart de 0.",
     // aide (contenu de la vue Aide)
@@ -191,6 +195,10 @@ const I18N_MESSAGES = {
     proj_100_before: "At this rate, 100 % reached in ~{n} d (before reset)",
     proj_100_after: "At this rate, 100 % reached in ~{n} d (after reset)",
     proj_100_none: "No usage yet — 100 % out of reach at this rate.",
+    proj_too_early: "Projection available from day {n} of the billing period (not enough data before).",
+    menu_label: "Menu",
+    auth_logged_out_key: "Signed out. The API key created at sign-in is still active: delete it if needed on {link}.",
+    auth_memory_only: "No system keyring available: the API key is kept in memory only (sign in again at next launch).",
     notif_title: "Systral — usage at {pct} %",
     notif_body: "{label}: {pct} % of the budget used ({amount}).",
     set_title: "Settings",
@@ -219,8 +227,8 @@ const I18N_MESSAGES = {
     set_taskbar_badge: "Show % on the taskbar (native badge)",
     set_taskbar_progress_label: "Progress bar under the icon (Windows)",
     set_taskbar_progress_none: "None",
-    set_taskbar_progress_month: "Month progress",
-    set_taskbar_progress_projection: "Quota projection (end of month)",
+    set_taskbar_progress_month: "Billing period progress",
+    set_taskbar_progress_projection: "Quota projection (end of period)",
     notif_reset_title: "Systral — quota reset",
     notif_reset_body: "New billing cycle: usage is back to 0.",
     help_lead:
@@ -281,6 +289,10 @@ function applyI18n(root, t) {
   }
   for (const el of root.querySelectorAll("[data-i18n-title]")) {
     el.setAttribute("title", t(el.getAttribute("data-i18n-title")));
+  }
+  // Boutons icône (emoji/symbole) : nom accessible explicite.
+  for (const el of root.querySelectorAll("[data-i18n-aria]")) {
+    el.setAttribute("aria-label", t(el.getAttribute("data-i18n-aria")));
   }
 }
 

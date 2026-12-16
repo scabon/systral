@@ -5,7 +5,7 @@
 const path = require("node:path");
 const fs = require("node:fs");
 
-const { BrowserWindow } = require("electron");
+const { BrowserWindow, shell } = require("electron");
 
 const PRELOAD = path.join(__dirname, "..", "preload.js");
 // Icône de la fenêtre = icon.ico multi-tailles (16/32/48/256). Un PNG 256
@@ -43,6 +43,20 @@ function createWindows(ctx) {
       icon: ICON,
       backgroundColor: ctx.nativeTheme.shouldUseDarkColors ? "#1e1e1e" : "#ffffff",
       webPreferences: baseWebPrefs(),
+    });
+    // La fenêtre n'affiche QUE panel.html : toute navigation ou ouverture de
+    // fenêtre (lien oublié, contenu injecté) est bloquée ; les liens http(s)
+    // partent dans le navigateur par défaut.
+    const openOutside = (url) => {
+      if (/^(https:\/\/|mailto:)/.test(url)) shell.openExternal(url).catch(() => {});
+    };
+    panel.webContents.setWindowOpenHandler(({ url }) => {
+      openOutside(url);
+      return { action: "deny" };
+    });
+    panel.webContents.on("will-navigate", (e, url) => {
+      e.preventDefault();
+      openOutside(url);
     });
     panel.loadFile(path.join(__dirname, "..", "renderer", "panel", "panel.html"));
     panel.on("close", (e) => {

@@ -2,7 +2,7 @@
   --bg: #fafafa;
   --card: #fff;
   --text: #1a1a2e;
-  --muted: #999;
+  --muted: #6b6b78; /* 5:1 sur blanc (#999 = 2.8:1, sous le seuil WCAG AA) */
   --muted2: #666;
   --border: #e5e5e5;
   --accent: #ff7a3c;
@@ -21,6 +21,16 @@
   --hover: #f0f0f0;
   --hatch-a: #fdecea;
   --hatch-b: #f5c6c1;
+  /* texte coloré par niveau (le % de conso) : contraste AA ; l'orange vif
+     #f9a825 des barres ne fait que 2:1 sur blanc */
+  --level-ok: #1a7f37;
+  --level-warn: #9a6200;
+  --level-danger: #b3261e;
+  /* liens : l'orange de marque #ff7a3c ne fait que 2.6:1 sur blanc */
+  --accent-text: #c2410c;
+  --accent-strong: #c2410c;
+  --accent-strong-hover: #9a3412;
+  --focus: #1a56db;
 }
 
 :root[data-theme="dark"] {
@@ -44,6 +54,11 @@
   --hover: #2a2a3a;
   --hatch-a: #3a1f1d;
   --hatch-b: #5a2f2b;
+  --level-ok: #4ccf72;
+  --level-warn: #ffb74d;
+  --level-danger: #ff8a80;
+  --accent-text: var(--accent);
+  --focus: #9ec1ff;
 }
 
 * {
@@ -277,7 +292,8 @@ h2 {
 
 button.mini {
   border: none;
-  background: var(--accent);
+  /* orange foncé : texte blanc à 5.2:1 (l'orange de marque ne fait que 2.6:1) */
+  background: var(--accent-strong);
   color: #fff;
   border-radius: 6px;
   padding: 4px 10px;
@@ -286,7 +302,7 @@ button.mini {
 }
 
 button.mini:hover {
-  background: var(--accent-hover);
+  background: var(--accent-strong-hover);
 }
 
 .error {
@@ -433,7 +449,7 @@ button.mini:hover {
 }
 
 .links a:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
 }
 
@@ -597,7 +613,7 @@ button.mini:hover {
 }
 
 .doc a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
 }
 
@@ -663,4 +679,35 @@ button.mini:hover {
 
 .donate-tipeee:hover {
   background: #a81426;
+}
+
+/* ---------- Accessibilité / états (v1.3.2) ---------- */
+
+/* Focus clavier visible partout (les boutons n'avaient aucun repère). */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.pct[data-level="ok"] { color: var(--level-ok); }
+.pct[data-level="warn"] { color: var(--level-warn); }
+.pct[data-level="danger"] { color: var(--level-danger); }
+
+/* Projection trop précoce : seul le message reste (pas de barre trompeuse). */
+#projection.early .proj-bar,
+#projection.early .proj-scale,
+#projection.early #proj-100 {
+  display: none;
+}
+
+#acc-mem-only {
+  margin-top: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
 }
