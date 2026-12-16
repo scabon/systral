@@ -175,6 +175,9 @@ function render(state) {
   accConnEl.textContent = state.accountConnected ? t("account_connected") : t("account_not_connected");
   accConnEl.dataset.connected = state.accountConnected ? "1" : "0";
   btnConnect.textContent = state.accountConnected ? t("account_disconnect") : t("account_connect");
+  // connecté : « Se déconnecter » en bouton secondaire (contour), l'action
+  // principale (orange) est réservée à « Se connecter »
+  btnConnect.classList.toggle("secondary", !!state.accountConnected);
   memOnlyEl.classList.toggle("hidden", !(state.accountConnected && state.keyMemoryOnly));
   const plan = acc.subscriptionPlan;
   if (plan?.plan) {

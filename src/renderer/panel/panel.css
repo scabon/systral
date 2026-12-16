@@ -1,24 +1,24 @@
 :root {
-  --bg: #fafafa;
-  --card: #fff;
-  --text: #1a1a2e;
-  --muted: #6b6b78; /* 5:1 sur blanc (#999 = 2.8:1, sous le seuil WCAG AA) */
-  --muted2: #666;
-  --border: #e5e5e5;
+  --bg: #f4f4f7;
+  --card: #ffffff;
+  --text: #17171f;
+  --muted: #5c5e6e;
+  --muted2: #3f4150;
+  --border: #e4e4ea;
   --accent: #ff7a3c;
   --accent-hover: #e56a2f;
-  --bar-bg: #eee;
+  --bar-bg: #ebebf0;
   --error-bg: #fdecea;
   --error-text: #b3261e;
   --error-border: #f5c6c1;
-  --hint-bg: #e8f0fe;
+  --hint-bg: #eef3ff;
   --hint-text: #1a56db;
-  --hint-border: #c5d8fb;
+  --hint-border: #d3e0fd;
   --warn-bg: #fff4e0;
   --warn-text: #9a6200;
   --warn-border: #ffd9a0;
-  --menu-shadow: rgba(0, 0, 0, 0.12);
-  --hover: #f0f0f0;
+  --menu-shadow: rgba(20, 20, 40, 0.14);
+  --hover: #f0f0f4;
   --hatch-a: #fdecea;
   --hatch-b: #f5c6c1;
   /* texte coloré par niveau (le % de conso) : contraste AA ; l'orange vif
@@ -31,16 +31,17 @@
   --accent-strong: #c2410c;
   --accent-strong-hover: #9a3412;
   --focus: #1a56db;
+  --card-shadow: 0 1px 2px rgba(20, 20, 40, 0.05), 0 4px 14px rgba(20, 20, 40, 0.04);
 }
 
 :root[data-theme="dark"] {
-  --bg: #14141c;
-  --card: #1e1e2a;
-  --text: #e8e8f0;
-  --muted: #8a8a99;
-  --muted2: #b0b0c0;
-  --border: #33334a;
-  --bar-bg: #2a2a3a;
+  --bg: #101015;
+  --card: #1a1a22;
+  --text: #ececf2;
+  --muted: #a2a3b3;
+  --muted2: #c4c5d2;
+  --border: #2c2c38;
+  --bar-bg: #2a2a36;
   --error-bg: #3a1f1d;
   --error-text: #ff8a80;
   --error-border: #5a2f2b;
@@ -51,7 +52,7 @@
   --warn-text: #ffb74d;
   --warn-border: #5a4a2a;
   --menu-shadow: rgba(0, 0, 0, 0.5);
-  --hover: #2a2a3a;
+  --hover: #262632;
   --hatch-a: #3a1f1d;
   --hatch-b: #5a2f2b;
   --level-ok: #4ccf72;
@@ -59,6 +60,7 @@
   --level-danger: #ff8a80;
   --accent-text: var(--accent);
   --focus: #9ec1ff;
+  --card-shadow: none;
 }
 
 * {
@@ -72,10 +74,12 @@ body {
   display: flex;
   flex-direction: column;
   overflow: hidden; /* tout le scroll passe par <main> */
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: 13px;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
   color: var(--text);
   background: var(--bg);
+  -webkit-font-smoothing: antialiased;
 }
 
 header {
@@ -83,21 +87,26 @@ header {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 6px;
+  padding: 10px 10px 10px 16px;
   border-bottom: 1px solid var(--border);
   background: var(--card);
 }
 
 .brand {
   font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.01em;
   color: var(--accent);
 }
 
 .version {
-  font-weight: 400;
-  font-size: 11px;
+  font-weight: 500;
+  font-size: 12px;
   color: var(--muted);
+  background: var(--hover);
+  border-radius: 999px;
+  padding: 1px 8px;
 }
 
 .spacer {
@@ -107,11 +116,14 @@ header {
 #btn-menu {
   border: none;
   background: none;
-  font-size: 18px;
   cursor: pointer;
   color: var(--muted2);
-  padding: 2px 8px;
-  border-radius: 6px;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
 }
 
 #btn-menu:hover {
@@ -121,36 +133,40 @@ header {
 
 .menu {
   position: absolute;
-  top: 38px;
-  right: 8px;
+  top: 48px;
+  right: 10px;
   display: flex;
   flex-direction: column;
-  min-width: 180px;
+  min-width: 200px;
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 6px 20px var(--menu-shadow);
-  padding: 4px;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px var(--menu-shadow);
+  padding: 6px;
   z-index: 10;
 }
 
 .menu button {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   border: none;
   background: none;
   text-align: left;
-  font-size: 13px;
-  padding: 7px 10px;
-  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+  border-radius: 8px;
   cursor: pointer;
   color: var(--text);
 }
 
 .menu button svg {
   flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
 }
 
 .menu button:hover {
@@ -161,42 +177,47 @@ main {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 10px 12px 12px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 section {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 12px;
+  border-radius: 14px;
+  box-shadow: var(--card-shadow);
+  padding: 16px;
 }
 
 h2 {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-  margin-bottom: 8px;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--text);
+  margin-bottom: 10px;
 }
 
 .conso-head {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 6px;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 10px;
 }
 
 .pct {
   font-weight: 700;
-  font-size: 15px;
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .bar {
-  height: 10px;
-  border-radius: 5px;
+  height: 8px;
+  border-radius: 999px;
   background: var(--bar-bg);
   overflow: hidden;
 }
@@ -205,13 +226,15 @@ h2 {
   height: 100%;
   width: 0%;
   background: #1a7f37;
-  border-radius: 5px;
+  border-radius: 999px;
   transition: width 0.3s, background 0.3s;
 }
 
 .detail {
-  margin-top: 6px;
-  font-size: 13px;
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .conso-foot {
@@ -222,18 +245,21 @@ h2 {
 }
 
 .conso-foot .note {
-  margin-top: 4px;
+  margin-top: 0;
 }
 
 .icon-btn {
   border: none;
   background: none;
   cursor: pointer;
-  font-size: 14px;
-  line-height: 1;
-  color: var(--muted);
-  padding: 3px 6px;
-  border-radius: 6px;
+  color: var(--muted2);
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
 }
 
 .icon-btn:hover {
@@ -251,29 +277,31 @@ h2 {
 
 .note {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   margin-top: 4px;
 }
 
 .kv {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
-  padding: 3px 0;
+  align-items: baseline;
+  gap: 12px;
+  padding: 5px 0;
 }
 
 .kv span {
-  color: var(--muted2);
+  color: var(--muted);
 }
 
 .kv strong {
   font-weight: 600;
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .note.right {
   text-align: right;
-  margin-top: -2px;
+  margin-top: -4px;
 }
 
 /* ligne sous « Compte Mistral : connecté » — bouton à droite */
@@ -295,10 +323,13 @@ button.mini {
   /* orange foncé : texte blanc à 5.2:1 (l'orange de marque ne fait que 2.6:1) */
   background: var(--accent-strong);
   color: #fff;
-  border-radius: 6px;
-  padding: 4px 10px;
+  border-radius: 8px;
+  padding: 7px 14px;
   cursor: pointer;
-  font-size: 12px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 button.mini:hover {
@@ -309,42 +340,54 @@ button.mini:hover {
   background: var(--error-bg);
   color: var(--error-text);
   border: 1px solid var(--error-border);
-  border-radius: 6px;
-  padding: 6px 10px;
-  margin-top: 8px;
-  font-size: 12px;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .hint {
   background: var(--hint-bg);
   color: var(--hint-text);
   border: 1px solid var(--hint-border);
-  border-radius: 6px;
-  padding: 6px 10px;
-  margin-top: 8px;
-  font-size: 12px;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .hint a {
   color: var(--hint-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .warn {
   background: var(--warn-bg);
   color: var(--warn-text);
   border: 1px solid var(--warn-border);
-  border-radius: 6px;
-  padding: 6px 10px;
-  margin-top: 8px;
-  font-size: 12px;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .warn a {
   color: var(--warn-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .error a {
   color: var(--error-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .hidden {
@@ -353,23 +396,24 @@ button.mini:hover {
 
 .sep {
   border-top: 1px solid var(--border);
-  margin: 10px 0;
+  margin: 14px 0;
 }
 
 #projection .note {
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .proj-title {
   margin-top: 0;
+  font-weight: 500;
 }
 
 .proj-bar {
   position: relative;
-  height: 10px;
-  margin-top: 20px;
+  height: 8px;
+  margin-top: 26px;
   background: var(--bar-bg);
-  border-radius: 5px;
+  border-radius: 999px;
 }
 
 .proj-over100 {
@@ -379,7 +423,7 @@ button.mini:hover {
   background: repeating-linear-gradient(
     45deg, var(--hatch-a), var(--hatch-a) 4px, var(--hatch-b) 4px, var(--hatch-b) 8px
   );
-  border-radius: 0 5px 5px 0;
+  border-radius: 0 999px 999px 0;
 }
 
 .proj-fill {
@@ -389,7 +433,7 @@ button.mini:hover {
   bottom: 0;
   width: 0%;
   background: #1a7f37;
-  border-radius: 5px 0 0 5px;
+  border-radius: 999px 0 0 999px;
 }
 
 .proj-tick100 {
@@ -412,35 +456,37 @@ button.mini:hover {
 
 .proj-mark-label {
   position: absolute;
-  top: -15px;
+  top: -21px;
   transform: translateX(-50%);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 700;
   color: var(--text);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .proj-mark-label.over {
-  color: #b3261e;
+  color: var(--level-danger);
 }
 
 .proj-scale {
   display: flex;
   justify-content: space-between;
-  margin-top: 3px;
+  margin-top: 4px;
+  font-size: 12px;
 }
 
 #proj-100.warn {
-  color: #b3261e;
+  color: var(--level-danger);
   font-weight: 600;
 }
 
 .links {
   display: flex;
   justify-content: center;
-  gap: 6px;
-  padding: 0 12px 10px;
-  font-size: 11px;
+  gap: 8px;
+  padding: 2px 14px 14px;
+  font-size: 13px;
 }
 
 .links a {
@@ -492,7 +538,8 @@ button.mini:hover {
 .back-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  margin-left: -6px;
 }
 
 .back-row h2 {
@@ -506,7 +553,7 @@ button.mini:hover {
 }
 
 .form-group {
-  margin-bottom: 10px;
+  margin-bottom: 14px;
 }
 
 .form-group:last-child {
@@ -515,40 +562,42 @@ button.mini:hover {
 
 .form-group > label {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--muted2);
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .form-group select {
   width: 100%;
-  border: 1px solid var(--input-border, var(--border));
-  border-radius: 8px;
-  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   background: var(--card);
   color: var(--text);
 }
 
 .form-group .row {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
+  margin: 8px 0;
 }
 
 .form-group .row label {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted2);
 }
 
 .form-group input[type="number"] {
-  width: 70px;
+  width: 76px;
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 5px 6px;
+  border-radius: 8px;
+  padding: 6px 8px;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   background: var(--card);
   color: var(--text);
 }
@@ -567,16 +616,18 @@ button.mini:hover {
 .checkbox-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
+  gap: 10px;
+  font-size: 14px;
   color: var(--muted2);
   cursor: pointer;
+  padding: 3px 0;
 }
 
 .checkbox-row input[type="checkbox"] {
-  accent-color: var(--accent);
-  width: 15px;
-  height: 15px;
+  accent-color: var(--accent-strong);
+  width: 17px;
+  height: 17px;
+  flex: none;
 }
 
 /* ---- vues doc (changelog / about) ---- */
@@ -588,9 +639,9 @@ button.mini:hover {
 }
 
 .doc h3 {
-  font-size: 12px;
-  font-weight: 700;
-  margin: 12px 0 3px;
+  font-size: 14.5px;
+  font-weight: 650;
+  margin: 16px 0 4px;
   color: var(--text);
 }
 
@@ -599,8 +650,8 @@ button.mini:hover {
 }
 
 .doc p {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: 13.5px;
+  line-height: 1.55;
   color: var(--muted2);
 }
 
@@ -710,4 +761,125 @@ button.mini:hover {
     animation: none !important;
     transition: none !important;
   }
+}
+
+#conso-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  padding-bottom: 4px;
+}
+
+/* ---------- Refonte visuelle v2 (tailles, icônes SVG, bandeaux) ---------- */
+
+/* Icônes SVG des boutons d'en-tête / retour / actualiser. */
+.icon-btn svg,
+#btn-menu svg {
+  width: 18px;
+  height: 18px;
+}
+
+#btn-chat {
+  color: var(--accent-text);
+}
+
+#btn-menu:hover,
+.icon-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.menu button:hover svg {
+  color: var(--text);
+}
+
+.menu-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 6px;
+}
+
+/* La rotation porte sur l'icône, pas sur le fond du bouton. */
+.icon-btn.spin {
+  animation: none;
+}
+.icon-btn.spin svg {
+  animation: spin 0.8s linear infinite;
+}
+
+/* Bandeau d'état (connexion/déconnexion) : boîte lisible, invisible si vide. */
+.notice {
+  background: var(--hint-bg);
+  color: var(--hint-text);
+  border: 1px solid var(--hint-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.notice:empty {
+  display: none;
+}
+.notice a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+button.mini:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Bouton secondaire (contour) : ex. « Se déconnecter », « Autoriser l'accès ». */
+button.mini.secondary {
+  background: none;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+button.mini.secondary:hover {
+  background: var(--hover);
+}
+
+/* Pas de donnée : « — » discret plutôt qu'un grand tiret noir. */
+.pct[data-level=""],
+.pct:not([data-level]) {
+  color: var(--muted);
+  font-size: 24px;
+}
+
+/* À propos : paragraphes aérés, boutons de dons à la taille des autres. */
+.doc.about p {
+  margin-bottom: 8px;
+}
+.donate-row {
+  gap: 8px;
+  margin-top: 10px;
+}
+.donate-row a {
+  padding: 9px 10px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* Barre de défilement fine, assortie au thème. */
+main::-webkit-scrollbar,
+.doc::-webkit-scrollbar {
+  width: 10px;
+}
+main::-webkit-scrollbar-thumb,
+.doc::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+  border: 3px solid var(--bg);
+}
+.doc::-webkit-scrollbar-thumb {
+  border-color: var(--card);
+}
+main::-webkit-scrollbar-track,
+.doc::-webkit-scrollbar-track {
+  background: transparent;
 }
