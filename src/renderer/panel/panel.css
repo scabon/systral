@@ -454,20 +454,7 @@ button.mini:hover {
   border-radius: 2px;
 }
 
-.proj-mark-label {
-  position: absolute;
-  top: -21px;
-  transform: translateX(-50%);
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--text);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
 
-.proj-mark-label.over {
-  color: var(--level-danger);
-}
 
 .proj-scale {
   display: flex;
@@ -476,10 +463,6 @@ button.mini:hover {
   font-size: 12px;
 }
 
-#proj-100.warn {
-  color: var(--level-danger);
-  font-weight: 600;
-}
 
 .links {
   display: flex;
@@ -882,4 +865,143 @@ main::-webkit-scrollbar-thumb,
 main::-webkit-scrollbar-track,
 .doc::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* ---------- Projection fin de période (v2) ---------- */
+
+.proj-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}
+.proj-head .proj-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  padding-bottom: 3px;
+}
+.proj-value {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.proj-value[data-level="ok"] { color: var(--level-ok); }
+.proj-value[data-level="warn"] { color: var(--level-warn); }
+.proj-value[data-level="danger"] { color: var(--level-danger); }
+
+#projection .proj-bar {
+  position: relative;
+  height: 12px;
+  margin-top: 14px;
+  background: var(--bar-bg);
+  border-radius: 999px;
+}
+#projection .proj-fill {
+  z-index: 1;
+}
+.proj-ghost {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  opacity: 0.32;
+  z-index: 1;
+}
+#projection .proj-tick100 {
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--level-danger);
+  border-radius: 1px;
+  z-index: 2;
+}
+#projection .proj-mark {
+  top: -6px;
+  bottom: -6px;
+  width: 4px;
+  margin-left: -2px;
+  background: var(--text);
+  border-radius: 2px;
+  box-shadow: 0 0 0 2px var(--card);
+  z-index: 3;
+}
+
+#projection .proj-scale {
+  position: relative;
+  height: 18px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.proj-scale span:first-child {
+  position: absolute;
+  left: 0;
+}
+.proj-scale-100 {
+  position: absolute;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  color: var(--level-danger);
+  font-weight: 600;
+}
+.proj-scale-100.at-end {
+  transform: translateX(-100%);
+}
+
+/* Trois chiffres : rythme, jours écoulés, réinitialisation. */
+#projection .proj-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.proj-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--hover);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.proj-stat strong {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.proj-stat span {
+  font-size: 12px;
+  color: var(--muted);
+}
+#projection.early .proj-stats {
+  display: block;
+}
+
+/* Verdict « 100 % atteints dans ~N j » : bandeau neutre, orangé si avant le reset. */
+#projection .proj-verdict {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  background: var(--hover);
+  color: var(--muted2);
+  border: 1px solid transparent;
+}
+#projection .proj-verdict.warn {
+  background: var(--warn-bg);
+  color: var(--level-danger);
+  border-color: var(--warn-border);
+  font-weight: 600;
+}
+#projection.early .proj-head .proj-value {
+  display: none;
 }

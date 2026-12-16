@@ -27,6 +27,9 @@ const projFillEl = $("proj-fill");
 const projTick100El = $("proj-tick100");
 const projMarkEl = $("proj-mark");
 const projMarkLabelEl = $("proj-mark-label");
+const projGhostEl = $("proj-ghost");
+const projScale100El = $("proj-scale-100");
+let lastDangerPct = 90; // seuil « danger » des réglages (couleur de la projection)
 const projRateEl = $("proj-rate");
 const proj100El = $("proj-100");
 
@@ -103,6 +106,7 @@ function renderProjection(b) {
   projEl.classList.remove("hidden");
   projEl.classList.toggle("early", p.tooEarly);
   if (p.tooEarly) {
+    projRateEl.removeAttribute("aria-label");
     projRateEl.textContent = t("proj_too_early", { n: BadgeCore.MIN_PROJECTION_DAYS });
     proj100El.textContent = "";
     proj100El.classList.remove("warn");
@@ -111,24 +115,53 @@ function renderProjection(b) {
 
   // Échelle : 100 % minimum, sinon assez pour contenir la projection.
   const scaleMax = Math.max(100, Math.ceil(p.endPct / 10) * 10);
-  const x = (v) => `${Math.min(100, (v / scaleMax) * 100)}%`;
+  const pos = (v) => Math.min(100, (v / scaleMax) * 100); // en % de la barre
+  const x = (v) => `${pos(v)}%`;
+  const color = b.color ?? "#1a7f37";
 
   projOver100El.style.left = x(100);
   projOver100El.style.width = p.endPct > 100 ? x(scaleMax - 100) : "0%";
   projFillEl.style.width = x(b.pct);
-  projFillEl.style.background = b.color ?? "#1a7f37";
+  projFillEl.style.background = color;
+  // conso à venir d'ici la fin de période : segment estompé jusqu'au marqueur
+  projGhostEl.style.left = x(b.pct);
+  projGhostEl.style.width = `${Math.max(0, pos(p.endPct) - pos(b.pct))}%`;
+  projGhostEl.style.background = p.endPct > 100 ? "#b3261e" : color;
   projTick100El.style.left = x(100);
+  projScale100El.style.left = x(100);
+  projScale100El.classList.toggle("at-end", pos(100) >= 100);
   projMarkEl.style.left = x(p.endPct);
-  projMarkLabelEl.style.left = x(p.endPct);
+
+  // Chiffre projeté en tête de section (même logique que le % de conso).
   projMarkLabelEl.textContent = `~${Math.round(p.endPct)} %`;
   projMarkLabelEl.classList.toggle("over", p.endPct > 100);
+  projMarkLabelEl.dataset.level =
+    p.endPct > 100 ? "danger" : p.endPct >= (lastDangerPct ?? 90) ? "warn" : "ok";
 
-  projRateEl.textContent = t("proj_rate", {
-    r: p.rate.toFixed(1),
-    e: p.daysElapsed,
-    p: p.periodDays,
-    d: p.daysLeft,
+  // Trois chiffres lisibles plutôt qu'une longue phrase ; la phrase complète
+  // reste le nom accessible (lecteurs d'écran).
+  const nf = new Intl.NumberFormat(currentLang === "en" ? "en-GB" : "fr-FR", {
+    maximumFractionDigits: 1,
   });
+  const stat = (labelKey, value) => {
+    const cell = document.createElement("div");
+    cell.className = "proj-stat";
+    const v = document.createElement("strong");
+    v.textContent = value;
+    const l = document.createElement("span");
+    l.textContent = t(labelKey);
+    cell.append(v, l);
+    return cell;
+  };
+  projRateEl.replaceChildren(
+    stat("proj_stat_rate", t("proj_stat_rate_v", { r: nf.format(p.rate) })),
+    stat("proj_stat_elapsed", t("proj_stat_elapsed_v", { e: p.daysElapsed, p: p.periodDays })),
+    stat("proj_stat_reset", t("proj_stat_reset_v", { d: p.daysLeft }))
+  );
+  projRateEl.setAttribute(
+    "aria-label",
+    t("proj_rate", { r: nf.format(p.rate), e: p.daysElapsed, p: p.periodDays, d: p.daysLeft })
+  );
   if (Number.isFinite(p.daysTo100)) {
     const j = Math.round(p.daysTo100);
     const avant = p.daysTo100 <= p.daysLeft;
@@ -168,6 +201,7 @@ function render(state) {
     consoDetailEl.textContent = t("conso_no_budget");
     consoSourceEl.textContent = t("conso_no_budget_hint");
   }
+  lastDangerPct = state.settings?.dangerPct ?? 90;
   renderProjection(b);
 
   // --- Compte ---
@@ -240,6 +274,7 @@ function render(state) {
 
   // --- Réglages (pré-remplis depuis le state) ---
   const s = state.settings ?? {};
+  lastDangerPct = s.dangerPct ?? 90;
   themeSelect.value = s.theme ?? "system";
   langSelect.value = s.lang ?? "system";
   alertsEnabledEl.checked = s.alertsEnabled !== false;

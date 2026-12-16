@@ -746,15 +746,21 @@ async function runSmoke() {
     }
     // resize auto : openPanel() -> showView "main" via IPC -> le renderer
     // renvoie la hauteur naturelle de la vue -> la fenêtre quitte sa hauteur
-    // initiale (620). Attente en boucle (max 3 s) : rAF + IPC varient.
+    // initiale (620), dans le clamp [480, 680]. Depuis la refonte v2 (textes
+    // plus grands) la vue principale peut dépasser 620 : on vérifie que la
+    // hauteur a bougé, pas qu'elle a baissé. Attente en boucle (max 3 s).
     ctx.windows.openPanel();
     let bootSize = ctx.windows.panel.getContentSize();
     const t0 = Date.now();
-    while (bootSize[1] >= 620 && Date.now() - t0 < 3000) {
+    while (Math.abs(bootSize[1] - 620) <= 2 && Date.now() - t0 < 3000) {
       await new Promise((r) => setTimeout(r, 200));
       bootSize = ctx.windows.panel.getContentSize();
     }
-    check("resize auto (showView main -> hauteur du contenu)", bootSize[1] < 620, JSON.stringify(bootSize));
+    check(
+      "resize auto (showView main -> hauteur du contenu)",
+      Math.abs(bootSize[1] - 620) > 2 && bootSize[1] >= 478 && bootSize[1] <= 688,
+      JSON.stringify(bootSize)
+    );
 
     // layout des vues doc : .doc doit occuper toute la hauteur de la fenêtre
     // (régression : max-height fixe 420px sur .doc dans panel.css)

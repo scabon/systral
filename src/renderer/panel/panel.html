@@ -70,17 +70,20 @@
 
         <div id="projection" class="hidden">
           <div class="sep"></div>
-          <div class="note proj-title" data-i18n="proj_title">Projection fin de période</div>
-          <div class="proj-bar">
+          <div class="proj-head">
+            <span class="proj-title" data-i18n="proj_title">Projection fin de période</span>
+            <span id="proj-mark-label" class="proj-value"></span>
+          </div>
+          <div class="proj-bar" aria-hidden="true">
             <div id="proj-over100" class="proj-over100"></div>
+            <div id="proj-ghost" class="proj-ghost"></div>
             <div id="proj-fill" class="proj-fill"></div>
             <div id="proj-tick100" class="proj-tick100"></div>
             <div id="proj-mark" class="proj-mark"></div>
-            <div id="proj-mark-label" class="proj-mark-label"></div>
           </div>
-          <div class="proj-scale note"><span>0</span><span>100 %</span></div>
-          <div id="proj-rate" class="note"></div>
-          <div id="proj-100" class="note"></div>
+          <div class="proj-scale" aria-hidden="true"><span>0</span><span id="proj-scale-100" class="proj-scale-100">100 %</span></div>
+          <div id="proj-rate" class="proj-stats"></div>
+          <div id="proj-100" class="proj-verdict"></div>
         </div>
       </section>
 
